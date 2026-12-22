@@ -1,0 +1,127 @@
+// Finding and starting Hunk, on a stand-in for it: a script that prints an address as Hunk does, and a page server that
+// answers with the policy each case needs.
+
+import assert from "node:assert/strict";
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer, type Server } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { findHunk } from "../find-hunk.ts";
+import { type HunkStartError, Hunks } from "../hunks.ts";
+
+const PI = "http://127.0.0.1:8797";
+const ALLOWED = `default-src 'none'; frame-ancestors ${PI}`;
+
+let home: string;
+let page: Server;
+let port: number;
+/** The policy the page answers with. */
+let policy: string;
+let hunks: Hunks | undefined;
+
+beforeEach(async () => {
+	home = await mkdtemp(join(tmpdir(), "pi-roam-hunk-"));
+	policy = ALLOWED;
+	page = createServer((_request, response) => {
+		response.writeHead(200, { "content-security-policy": policy }).end();
+	});
+	await new Promise<void>((resolve) => page.listen(0, "127.0.0.1", resolve));
+	const at = page.address();
+	assert(typeof at === "object" && at !== null);
+	port = at.port;
+});
+
+afterEach(async () => {
+	await hunks?.close();
+	hunks = undefined;
+	page.close();
+	await rm(home, { recursive: true, force: true });
+});
+
+/** Writes `script` as an executable at `path` below the home folder; its full path. */
+async function program(path: string, script: string): Promise<string> {
+	const file = join(home, path);
+	await mkdir(join(file, ".."), { recursive: true });
+	await writeFile(file, `#!/bin/sh\n${script}\n`);
+	await chmod(file, 0o755);
+	return file;
+}
+
+/** A Hunk that logs its start, prints its page's address and runs until it is stopped. */
+function serving(): string {
+	return `echo started >> "${home}/starts"\necho "http://127.0.0.1:${port}/review/$$/#capability=key"\nexec sleep 60`;
+}
+
+/** How a review of the home folder fails with `command` as Hunk. */
+async function failure(command: string): Promise<HunkStartError> {
+	hunks = new Hunks({ command, port }, home);
+	return hunks.open(home, [PI]).then(
+		() => assert.fail("the review started"),
+		(error: HunkStartError) => error,
+	);
+}
+
+describe("finding Hunk", () => {
+	it("takes the PATH's first, then where the installers put it", async () => {
+		const installed = await program(".hunk/bin/hunk", "");
+		assert.equal(findHunk("hunk", home, "/nowhere"), installed);
+		const first = await program("bin/hunk", "");
+		assert.equal(findHunk("hunk", home, join(home, "bin")), first);
+	});
+
+	it("takes a path as it is, and nothing that can't be run", async () => {
+		const own = await program("own/hunk", "");
+		assert.equal(findHunk(own, home, ""), own);
+		assert.equal(findHunk("~/own/hunk", home, ""), own);
+		await chmod(own, 0o644);
+		assert.equal(findHunk(own, home, ""), undefined);
+		assert.equal(findHunk("./own/hunk", home, ""), undefined);
+		assert.equal(findHunk("no-such-hunk", home, ""), undefined);
+	});
+});
+
+describe("a review", () => {
+	it("starts once per folder, and again after a stop", async () => {
+		hunks = new Hunks({ command: await program("hunk", serving()), port }, home);
+		const [one, two] = await Promise.all([hunks.open(home, [PI]), hunks.open(home, [PI])]);
+		assert.equal(one, two);
+		await hunks.stop(home);
+		assert.notEqual(await hunks.open(home, [PI]), one);
+		assert.equal((await readFile(join(home, "starts"), "utf8")).trim().split("\n").length, 2);
+	});
+
+	it("ends when the settings name another Hunk", async () => {
+		hunks = new Hunks({ command: await program("hunk", serving()), port }, home);
+		const before = await hunks.open(home, [PI]);
+		await hunks.use({ command: await program("other", serving()), port });
+		assert.notEqual(await hunks.open(home, [PI]), before);
+	});
+});
+
+describe("a Hunk that can't show", () => {
+	it("is missing", async () => {
+		assert.equal((await failure(join(home, "none"))).problem, "missing");
+	});
+
+	it("is from before browser reviews", async () => {
+		const old = await program("hunk", `echo "error: unknown option '--web'" >&2\nexit 1`);
+		assert.equal((await failure(old)).problem, "outdated");
+	});
+
+	it("refuses the Pi's frame, or allows another's alone", async () => {
+		const command = await program("hunk", serving());
+		policy = "default-src 'none'; frame-ancestors 'none'";
+		assert.equal((await failure(command)).problem, "refuses");
+		await hunks?.close();
+		policy = "frame-ancestors http://127.0.0.1:87971";
+		assert.equal((await failure(command)).problem, "refuses");
+	});
+
+	it("says what Hunk said, and takes no address but its own page's", async () => {
+		const broken = await failure(await program("hunk", `echo "not a repository" >&2\nexit 1`));
+		assert.deepEqual([broken.problem, broken.message], ["failed", "not a repository"]);
+		const elsewhere = await failure(await program("hunk", `echo "https://evil.example/review/"\nexec sleep 60`));
+		assert.equal(elsewhere.problem, "failed");
+	});
+});

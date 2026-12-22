@@ -1,0 +1,44 @@
+/* The Hunk pane: a thin bar (the folder, Restart) over Hunk's own page, which fills the rest. */
+
+.pane {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-block-size: 0;
+	min-inline-size: 0;
+}
+
+.bar {
+	align-items: center;
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.folder {
+	color: var(--semantic-color-text-secondary);
+	flex: 1 1 0;
+	font: var(--semantic-typography-ui-tertiary);
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.frame {
+	border: 0;
+	flex: 1 1 0;
+	inline-size: 100%;
+	min-block-size: 0;
+}
+
+.failed {
+	align-items: flex-start;
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.note {
+	color: var(--semantic-color-text-secondary);
+}

@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "modem.hunk",
+	"version": "0.1.0",
+	"title": "Hunk",
+	"description": "Hunk's diff review of a session's working tree, in a pane beside the conversation in Pi Roam.",
+	"icon": "code",
+	"requires": ["pi.environments", "pi.files", "pi.sessions", "pi.transcript"]
+}

@@ -1,0 +1,49 @@
+{
+	"name": "pi-roam-hunk",
+	"version": "0.1.0",
+	"description": "Hunk's diff review of a session's working tree, in a pane beside the conversation in Pi Roam.",
+	"keywords": [
+		"pi-roam",
+		"pi-roam-plugin",
+		"hunk",
+		"diff",
+		"code-review"
+	],
+	"homepage": "https://github.com/modem-dev/pi-roam-hunk#readme",
+	"bugs": "https://github.com/modem-dev/pi-roam-hunk/issues",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/modem-dev/pi-roam-hunk.git"
+	},
+	"license": "MIT",
+	"author": "Modem Labs Inc.",
+	"type": "module",
+	"files": [
+		"*.ts",
+		"*.tsx",
+		"*.css",
+		"plugin.json",
+		"CHANGELOG.md"
+	],
+	"publishConfig": {
+		"access": "public"
+	},
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.10.0"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.3.5",
+		"@earendil-works/pi-roam": "1.11.0",
+		"@types/node": "22.19.19",
+		"typescript": "7.1.1-rc"
+	},
+	"scripts": {
+		"format": "biome check --write .",
+		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
+		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/*.test.ts\"",
+		"prepublishOnly": "npm run check && npm test"
+	}
+}

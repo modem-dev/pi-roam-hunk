@@ -1,0 +1,242 @@
+// The Hunk pane in a real Pi and a real browser, on a real Hunk: the working tree's diff shows in the frame, an edit
+// shows by itself, an agent's note shows, Restart gives a new review, a folder in no repository says so, and the
+// server's stop ends the processes. Needs HUNK_BIN (a build with HUNK_REVIEW_FRAME_ORIGINS), PI_ROAM_BROWSER_TESTS=1
+// and CHROMIUM_BIN.
+
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { BACKGROUND_CONTEXT as context, sessionOf } from "@earendil-works/pi-roam/v1";
+import { Project } from "@earendil-works/pi-roam/v1/coding";
+import { makeWorkspace, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	BROWSER_SKIP,
+	type Browser,
+	DESKTOP,
+	ids,
+	type OpenedPage,
+	openPage,
+	owner,
+	SHOTS,
+	TEST_MODEL_PROVIDER,
+	testModelProvider,
+} from "@earendil-works/pi-roam/v1/testing";
+
+const HUNK = process.env.HUNK_BIN;
+const SKIP = BROWSER_SKIP || (HUNK === undefined ? "no HUNK_BIN" : false);
+const ROOT = fileURLToPath(new URL("../", import.meta.url));
+
+let scratch: string;
+let port: number;
+let page: OpenedPage | undefined;
+
+beforeEach(async () => {
+	scratch = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-hunk-")));
+	port = await freePort();
+});
+
+afterEach(async () => {
+	await page?.close(context);
+	page = undefined;
+	await rm(scratch, { recursive: true, force: true });
+});
+
+it("shows the working tree, follows edits and notes, and ends with the server", { skip: SKIP }, async () => {
+	const repository = await madeRepository();
+	page = await openedPane(repository);
+	const { browser } = page;
+
+	await browser.wait(`document.querySelector("[data-hunk-frame]") !== null`);
+	await shows(browser, "answer = 42");
+	await browser.screenshot(join(SHOTS, "hunk-pane.png"));
+	const first = await source(browser);
+
+	await writeFile(join(repository, "a.ts"), "export const answer = 43;\n");
+	await shows(browser, "answer = 43");
+
+	hunk(
+		repository,
+		"comment",
+		"add",
+		"--repo",
+		".",
+		"--file",
+		"a.ts",
+		"--new-line",
+		"1",
+		"--summary",
+		"Why 43?",
+		"--focus",
+	);
+	await shows(browser, "Why 43?");
+	await browser.screenshot(join(SHOTS, "hunk-pane-note.png"));
+
+	await browser.click("[data-hunk-restart]");
+	await browser.wait(
+		`document.querySelector("[data-hunk-frame]") !== null && document.querySelector("[data-hunk-frame]").src !== ${JSON.stringify(first)}`,
+	);
+	await shows(browser, "answer = 43");
+	assert.equal(reviews(repository), 1, "Restart leaves one review");
+
+	assert.deepEqual(browser.errors, []);
+	assert.deepEqual(page.server.errors, []);
+	await page.close(context);
+	page = undefined;
+	assert.equal(reviews(repository), 0, "the server's stop ends the review");
+});
+
+it("says why a folder in no repository has no review", { skip: SKIP }, async () => {
+	const folder = await mkdtemp(join(scratch, "plain-"));
+	page = await openedPane(folder);
+	await page.browser.wait(`document.querySelector("[data-hunk-try-again]") !== null`);
+	assert.match(await page.browser.text("body"), /must be run inside a Git repository/);
+});
+
+/** A repository with one uncommitted change. */
+async function madeRepository(): Promise<string> {
+	const folder = await mkdtemp(join(scratch, "repository-"));
+	const git = (...args: string[]) =>
+		execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.com", ...args], { cwd: folder });
+	git("init", "-q");
+	await writeFile(join(folder, "a.ts"), "export const answer = 41;\n");
+	git("add", ".");
+	git("commit", "-qm", "First");
+	await writeFile(join(folder, "a.ts"), "export const answer = 42;\n");
+	return folder;
+}
+
+/** A Pi with the plugin, the owner's page on a session working in `folder`, the Hunk pane open. */
+async function openedPane(folder: string): Promise<OpenedPage> {
+	let path = "";
+	const opened = await openPage(
+		{
+			plugins: [packedPlugin(), TEST_MODEL_PROVIDER],
+			viewport: { ...DESKTOP, width: 1600 },
+			as: async (server, ctx) => {
+				await writeFile(join(server.dataDir, "modem.hunk.json"), JSON.stringify({ command: HUNK, port }));
+				const by = await owner(server, ctx);
+				const maker = { kind: "person", person: by.person } as const;
+				const { pi, home } = await server.host.root(async (root) => {
+					const things = await root.get(Things, {});
+					const top = await things.pi({}, root);
+					const { workspace } = await makeWorkspace(
+						things,
+						Project,
+						{ workspace: top, name: "Home", input: { folder: ids.folder(folder) }, by: maker },
+						root,
+					);
+					return { pi: top, home: workspace };
+				}, ctx);
+				const provider = await testModelProvider(server, { workspace: home, by, script: ["Hello."] }, ctx);
+				const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
+				const session = await server.host.root(async (root) => {
+					const made = await makeWorkspace(
+						await root.get(Things, {}),
+						SessionWorkspace,
+						{ workspace: home, name: "Review", input: { model }, by: maker },
+						root,
+					);
+					return sessionOf(made.workspace);
+				}, ctx);
+				path = `/w/${pi}/${home}/${session}/-/~side/modem.hunk.review?app=pi.coding.app`;
+				return by;
+			},
+		},
+		context,
+	);
+	page = opened;
+	assert.deepEqual(await failures(opened), [], "every plugin loads");
+	assert.deepEqual(opened.server.errors, []);
+	await opened.open(path);
+	return opened;
+}
+
+/** Why plugins fail on the Pi's server or in its page build, as its Plugins page would say. */
+async function failures({ server }: OpenedPage): Promise<readonly unknown[]> {
+	const { plugins } = (await server.host.registry(ServerRuntime, context)).value;
+	const read = await plugins.failures({ apply: () => {}, end: () => {} } as never, context);
+	read?.detach();
+	return (read?.value ?? []).flatMap(({ failed }) => failed);
+}
+
+/** The plugin as npm would publish it, unpacked: a file left out of the package fails here. */
+function packedPlugin(): string {
+	const packed = execFileSync("npm", ["pack", "--silent", "--ignore-scripts", "--pack-destination", scratch], {
+		cwd: ROOT,
+		encoding: "utf8",
+	}).trim();
+	execFileSync("tar", ["-xzf", packed], { cwd: scratch });
+	return join(scratch, "package");
+}
+
+/** Runs `hunk session <args>` against the plugin's daemon, as an agent would; its output. */
+function hunk(cwd: string, ...args: string[]): string {
+	return execFileSync(HUNK!, ["session", ...args], {
+		cwd,
+		env: { ...process.env, HUNK_MCP_PORT: String(port) },
+		encoding: "utf8",
+	});
+}
+
+/** How many reviews of `folder` the daemon lists. */
+function reviews(folder: string): number {
+	return hunk(folder, "list")
+		.split("\n")
+		.filter((line) => line.trim() === `path: ${folder}`).length;
+}
+
+/** The frame's address. */
+function source(browser: Browser): Promise<string> {
+	return browser.evaluate(`document.querySelector("[data-hunk-frame]").src`);
+}
+
+/** Waits until Hunk's page in the frame shows `text` (its diffs are in shadow roots); the test's timeout bounds it. */
+async function shows(browser: Browser, text: string): Promise<void> {
+	for (;;) {
+		if ((await frameText(browser)).includes(text)) return;
+		await new Promise((resolve) => setTimeout(resolve, 200));
+	}
+}
+
+/** The text Hunk's page shows, its shadow roots' too; `""` while the frame isn't there or navigates. */
+async function frameText(browser: Browser): Promise<string> {
+	type Frame = { readonly id: string; readonly url: string };
+	type Tree = { readonly frame: Frame; readonly childFrames?: readonly Tree[] };
+	const { frameTree } = (await browser.call("Page.getFrameTree")) as { readonly frameTree: Tree };
+	const frame = frameTree.childFrames?.find((child) => child.frame.url.startsWith(`http://127.0.0.1:${port}/`))?.frame;
+	if (frame === undefined) return "";
+	try {
+		const world = (await browser.call("Page.createIsolatedWorld", { frameId: frame.id })) as {
+			readonly executionContextId: number;
+		};
+		const answer = (await browser.call("Runtime.evaluate", {
+			contextId: world.executionContextId,
+			returnByValue: true,
+			expression: `(() => {
+				const read = (root) => [...root.querySelectorAll("*")].map((e) => e.shadowRoot ? e.shadowRoot.textContent + read(e.shadowRoot) : "").join("");
+				return document.body.textContent + read(document);
+			})()`,
+		})) as { readonly result: { readonly value?: string } };
+		return answer.result.value ?? "";
+	} catch {
+		return "";
+	}
+}
+
+/** A free loopback port. */
+function freePort(): Promise<number> {
+	return new Promise((resolve, reject) => {
+		const server = createServer();
+		server.once("error", reject);
+		server.listen(0, "127.0.0.1", () => {
+			const at = server.address();
+			server.close(() => (typeof at === "object" && at !== null ? resolve(at.port) : reject(new Error("no port"))));
+		});
+	});
+}
