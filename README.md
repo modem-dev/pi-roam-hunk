@@ -6,15 +6,18 @@ It is Hunk's own review page, live: the diff follows file changes, you write not
 
 ## Install
 
-You need Pi Roam 1.10 or newer and a Hunk that can be embedded (`HUNK_REVIEW_FRAME_ORIGINS`, not in Hunk 0.26.0 or
-older). Files also need a Hunk with `hunk open --web`; without it they show as plain text, with a line saying why.
+**Hunk has not released what this plugin needs yet.** It needs a Hunk newer than 0.26.0: one that can be embedded
+(`HUNK_REVIEW_FRAME_ORIGINS`) and has `hunk open --web`. Until that release, build Hunk from its `main` branch and name
+the build in the [settings](#settings).
+
+You also need Pi Roam 1.10 or newer. Then:
 
 ```sh
-curl -fsSL https://hunk.dev/install.sh | sh       # or: hunk update
-pi-roam plugin install npm:pi-roam-hunk
+pi-roam plugin install git:github.com/modem-dev/pi-roam-hunk
 ```
 
-Or in Pi Roam: **Plugins → Add plugin**, then `npm:pi-roam-hunk`. Reload the page once after installing.
+Or in Pi Roam: **Plugins → Add plugin**, then `git:github.com/modem-dev/pi-roam-hunk`. Reload the page once after
+installing. The plugin is not on npm yet.
 
 ## Use
 
