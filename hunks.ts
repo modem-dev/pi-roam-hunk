@@ -1,16 +1,23 @@
-// The running Hunk reviews: one `hunk diff --web --no-open` process per folder. Hunk prints the page's address on
+// The running Hunk reviews: one `hunk … --web --no-open` process per folder and target. Hunk prints the page's address on
 // stdout once its daemon serves it, then runs until a signal; its notes live in that process, so a review runs on while
 // its pane is closed and ends with a restart of it, a change of the settings, the plugin's reload or the server's stop.
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { findHunk } from "./find-hunk.ts";
 import { type HunkSettings, hunkOrigin } from "./settings.ts";
+import { type ReviewTarget, targetCommand } from "./target.ts";
 
 /** How long Hunk may take to print its address (its own wait for the daemon is shorter). */
 const START_MS = 30_000;
 
 /** How long a stopped review may take to end by itself before it is killed. */
 const STOP_MS = 3_000;
+
+/**
+ * How many reviews other than uncommitted changes run at once: each is a process, and people open many files. One more
+ * ends the one asked for longest ago.
+ */
+const OTHERS_MAX = 8;
 
 /** The most of Hunk's error output kept for the pane. */
 const ERROR_MAX = 1_000;
@@ -31,10 +38,13 @@ export class HunkStartError extends Error {
 	}
 }
 
-/** One review: its process, and its address once Hunk's page is known to show. */
-type Running = { readonly child: ChildProcess; readonly url: Promise<string> };
+/** What a review shows: `target`, seen from `folder`. */
+export type Review = { readonly folder: string; readonly target: ReviewTarget };
 
-/** The running reviews by folder. */
+/** One review: its process, and its address once Hunk's page is known to show. */
+type Running = { readonly child: ChildProcess; readonly url: Promise<string>; readonly changes: boolean };
+
+/** The running reviews by what they show, the one asked for last at the end. */
 export class Hunks {
 	readonly #home: string;
 	readonly #running = new Map<string, Running>();
@@ -53,19 +63,35 @@ export class Hunks {
 		await this.#stopAll();
 	}
 
-	/** The address of the review of `folder`, started when none runs there; `framers` may show its page in a frame. */
-	async open(folder: string, framers: readonly string[]): Promise<string> {
+	/** The address of `review`, started when it doesn't run yet; `framers` may show its page in a frame. */
+	async open(review: Review, framers: readonly string[]): Promise<string> {
 		if (this.#closed) throw new HunkStartError("failed", "the plugin is stopping");
-		const running = this.#running.get(folder) ?? this.#start(folder, framers);
-		return running.url;
+		const key = keyOf(review);
+		const running = this.#running.get(key) ?? this.#start(key, review, framers);
+		// Last in the map: asked for just now.
+		this.#running.delete(key);
+		this.#running.set(key, running);
+		this.#endOldest();
+		const url = await running.url;
+		return review.target.kind === "file" ? atLine(url, review.target.line) : url;
 	}
 
-	/** Ends the review of `folder`; nothing when none runs there. */
-	async stop(folder: string): Promise<void> {
-		const running = this.#running.get(folder);
+	/** Ends `review`; nothing when it doesn't run. */
+	async stop(review: Review): Promise<void> {
+		await this.#stop(keyOf(review));
+	}
+
+	async #stop(key: string): Promise<void> {
+		const running = this.#running.get(key);
 		if (running === undefined) return;
-		this.#running.delete(folder);
+		this.#running.delete(key);
 		await ended(running.child);
+	}
+
+	/** Ends the reviews past `OTHERS_MAX`, those asked for longest ago; never one of uncommitted changes. */
+	#endOldest(): void {
+		const others = [...this.#running].filter(([, { changes }]) => !changes);
+		for (const [key] of others.slice(0, Math.max(0, others.length - OTHERS_MAX))) void this.#stop(key);
 	}
 
 	/** Ends every review; none starts after it. */
@@ -75,14 +101,14 @@ export class Hunks {
 	}
 
 	async #stopAll(): Promise<void> {
-		await Promise.all([...this.#running.keys()].map((folder) => this.stop(folder)));
+		await Promise.all([...this.#running.keys()].map((key) => this.#stop(key)));
 	}
 
-	#start(folder: string, framers: readonly string[]): Running {
+	#start(key: string, { folder, target }: Review, framers: readonly string[]): Running {
 		const { command, port } = this.#settings;
 		const program = findHunk(command, this.#home);
 		if (program === undefined) throw new HunkStartError("missing", `${command} was not found`);
-		const child = spawn(program, ["diff", "--web", "--no-open"], {
+		const child = spawn(program, [...targetCommand(target), ...lineOf(target), "--web", "--no-open"], {
 			cwd: folder,
 			env: { ...process.env, HUNK_MCP_PORT: String(port), HUNK_REVIEW_FRAME_ORIGINS: framers.join(",") },
 			stdio: ["ignore", "pipe", "pipe"],
@@ -91,10 +117,10 @@ export class Hunks {
 			await checkFraming(address, framers);
 			return address;
 		});
-		const running: Running = { child, url };
-		this.#running.set(folder, running);
+		const running: Running = { child, url, changes: target.kind === "changes" };
+		this.#running.set(key, running);
 		const forget = () => {
-			if (this.#running.get(folder) === running) this.#running.delete(folder);
+			if (this.#running.get(key) === running) this.#running.delete(key);
 		};
 		child.once("exit", forget);
 		// A review that didn't start is no review: the next open tries again.
@@ -104,6 +130,27 @@ export class Hunks {
 		});
 		return running;
 	}
+}
+
+/** What names `review` among the running ones: a file's line is a place in it, not another review. */
+function keyOf({ folder, target }: Review): string {
+	return JSON.stringify([folder, ...targetCommand(target)]);
+}
+
+/** A file is always started at a line, so its address names the file as Hunk does and any line can be put in it. */
+function lineOf(target: ReviewTarget): readonly string[] {
+	return target.kind === "file" ? ["--line", "1"] : [];
+}
+
+/** `url`, a file's address at line 1, at `line`; without one, at the file's start. */
+function atLine(url: string, line: number | undefined): string {
+	const hash = url.indexOf("#");
+	const fragment = new URLSearchParams(url.slice(hash + 1));
+	const at = fragment.get("at");
+	if (hash < 0 || at === null) return url;
+	if (line === undefined) fragment.delete("at");
+	else fragment.set("at", at.replace(/\d+$/, String(line)));
+	return `${url.slice(0, hash)}#${fragment}`;
 }
 
 /** The address `child` prints as its first line, which must start with `prefix`; rejects when it ends or is silent. */
@@ -118,7 +165,7 @@ function addressOf(child: ChildProcess, prefix: string): Promise<string> {
 		const timer = setTimeout(() => fail("failed", "it printed no address in time"), START_MS);
 		child.once("error", (error) => fail("failed", error.message));
 		child.once("close", (code) => {
-			const outdated = /unknown option '--(web|no-open)'/.test(errors);
+			const outdated = /unknown option '--(web|no-open|line)'/.test(errors);
 			fail(outdated ? "outdated" : "failed", errors.trim() || `it ended with code ${code}`);
 		});
 		// Both are read to the end: a full pipe would stop Hunk.

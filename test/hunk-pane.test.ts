@@ -10,7 +10,6 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
-import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, sessionOf } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { makeWorkspace, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
@@ -18,6 +17,7 @@ import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	BROWSER_SKIP,
 	type Browser,
+	callAnswer,
 	DESKTOP,
 	ids,
 	type OpenedPage,
@@ -27,10 +27,10 @@ import {
 	TEST_MODEL_PROVIDER,
 	testModelProvider,
 } from "@earendil-works/pi-roam/v1/testing";
+import { packedPlugin } from "./packed.ts";
 
 const HUNK = process.env.HUNK_BIN;
 const SKIP = BROWSER_SKIP || (HUNK === undefined ? "no HUNK_BIN" : false);
-const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 let scratch: string;
 let port: number;
@@ -91,12 +91,83 @@ it("shows the working tree, follows edits and notes, and ends with the server", 
 	assert.equal(reviews(repository), 0, "the server's stop ends the review");
 });
 
+it("shows a commit and a range, and goes back to the changes", { skip: SKIP }, async () => {
+	const repository = await madeRepository();
+	page = await openedPane(repository, `modem.hunk.review/${encodeURIComponent("commit:HEAD")}`);
+	await shows(page.browser, "answer = 41");
+	assert.ok(!(await frameText(page.browser)).includes("answer = 42"), "the commit alone");
+	await page.browser.screenshot(join(SHOTS, "hunk-pane-commit.png"));
+	await page.browser.click("[data-hunk-changes]");
+	await shows(page.browser, "answer = 42");
+	assert.deepEqual(page.browser.errors, []);
+});
+
+it("shows a file in the Hunk pane at a line", { skip: SKIP }, async () => {
+	const repository = await madeRepository();
+	await writeFile(join(repository, "long.ts"), LONG);
+	page = await openedPane(repository, `modem.hunk.review/${encodeURIComponent("file:900:long.ts")}`);
+	await shows(page.browser, "line900 =");
+	await page.browser.screenshot(join(SHOTS, "hunk-pane-file.png"));
+	assert.deepEqual(page.browser.errors, []);
+});
+
+it("opens source files of the File pane in Hunk", { skip: SKIP }, async () => {
+	const repository = await madeRepository();
+	page = await openedPane(repository, "pi.files.pane");
+	const { browser } = page;
+	await browser.wait(
+		`[...document.querySelectorAll("[data-files-pane-tree] *, [role=treeitem]")].some((e) => e.textContent === "a.ts")`,
+	);
+	await browser.screenshot(join(SHOTS, "hunk-files.png"));
+	await browser.evaluate(
+		`[...document.querySelectorAll("[role=treeitem], button")].findLast((e) => e.textContent.trim() === "a.ts").click()`,
+	);
+	await shows(browser, "answer = 42");
+	const height = await browser.evaluate<number>(
+		`document.querySelector("[data-hunk-frame]").getBoundingClientRect().height`,
+	);
+	assert.ok(height > 600, `the frame fills the pane, not ${height}px of it`);
+	await browser.screenshot(join(SHOTS, "hunk-file.png"));
+	assert.deepEqual(browser.errors, []);
+	assert.deepEqual(page.server.errors, []);
+});
+
+it("opens beside the chat when the agent shows a commit, with a card to open it again", { skip: SKIP }, async () => {
+	const repository = await madeRepository();
+	const code = `return await tools.hunk__show({ commit: "HEAD" });`;
+	page = await openedPane(repository, NO_VIEW, [callAnswer("codemode", { code }), "There it is."]);
+	const { browser } = page;
+	await browser.wait(`document.querySelector("[contenteditable=true], textarea") !== null`);
+	assert.equal(await browser.evaluate(`document.querySelector("[data-hunk-frame]") === null`), true);
+	await browser.evaluate(`document.querySelector("[contenteditable=true], textarea").focus()`);
+	await browser.call("Input.insertText", { text: "Show me the last commit" });
+	for (const type of ["keyDown", "keyUp"])
+		await browser.call("Input.dispatchKeyEvent", {
+			type,
+			key: "Enter",
+			code: "Enter",
+			windowsVirtualKeyCode: 13,
+			...(type === "keyDown" ? { text: "\r" } : {}),
+		});
+	await shows(browser, "answer = 41");
+	await browser.wait(`document.querySelector("[data-hunk-open]") !== null`);
+	await browser.screenshot(join(SHOTS, "hunk-shown.png"));
+	assert.deepEqual(browser.errors, []);
+	assert.deepEqual(page.server.errors, []);
+});
+
 it("says why a folder in no repository has no review", { skip: SKIP }, async () => {
 	const folder = await mkdtemp(join(scratch, "plain-"));
 	page = await openedPane(folder);
 	await page.browser.wait(`document.querySelector("[data-hunk-try-again]") !== null`);
 	assert.match(await page.browser.text("body"), /must be run inside a Git repository/);
 });
+
+/** The session's chat alone. */
+const NO_VIEW = "";
+
+/** A file whose line 900 is far below its first screen. */
+const LONG = Array.from({ length: 1_000 }, (_, index) => `export const line${index + 1} = ${index + 1};\n`).join("");
 
 /** A repository with one uncommitted change. */
 async function madeRepository(): Promise<string> {
@@ -111,12 +182,16 @@ async function madeRepository(): Promise<string> {
 	return folder;
 }
 
-/** A Pi with the plugin, the owner's page on a session working in `folder`, the Hunk pane open. */
-async function openedPane(folder: string): Promise<OpenedPage> {
+/** A Pi with the plugin, the owner's page on a session working in `folder`, `view` open beside it (the Hunk pane at its start). */
+async function openedPane(
+	folder: string,
+	view = "modem.hunk.review",
+	script: readonly string[] = ["Hello."],
+): Promise<OpenedPage> {
 	let path = "";
 	const opened = await openPage(
 		{
-			plugins: [packedPlugin(), TEST_MODEL_PROVIDER],
+			plugins: [packedPlugin(scratch), TEST_MODEL_PROVIDER],
 			viewport: { ...DESKTOP, width: 1600 },
 			as: async (server, ctx) => {
 				await writeFile(join(server.dataDir, "modem.hunk.json"), JSON.stringify({ command: HUNK, port }));
@@ -133,7 +208,7 @@ async function openedPane(folder: string): Promise<OpenedPage> {
 					);
 					return { pi: top, home: workspace };
 				}, ctx);
-				const provider = await testModelProvider(server, { workspace: home, by, script: ["Hello."] }, ctx);
+				const provider = await testModelProvider(server, { workspace: home, by, script }, ctx);
 				const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
 				const session = await server.host.root(async (root) => {
 					const made = await makeWorkspace(
@@ -144,7 +219,7 @@ async function openedPane(folder: string): Promise<OpenedPage> {
 					);
 					return sessionOf(made.workspace);
 				}, ctx);
-				path = `/w/${pi}/${home}/${session}/-/~side/modem.hunk.review?app=pi.coding.app`;
+				path = `/w/${pi}/${home}/${session}/-/${view === NO_VIEW ? "" : `~side/${view}`}?app=pi.coding.app`;
 				return by;
 			},
 		},
@@ -163,16 +238,6 @@ async function failures({ server }: OpenedPage): Promise<readonly unknown[]> {
 	const read = await plugins.failures({ apply: () => {}, end: () => {} } as never, context);
 	read?.detach();
 	return (read?.value ?? []).flatMap(({ failed }) => failed);
-}
-
-/** The plugin as npm would publish it, unpacked: a file left out of the package fails here. */
-function packedPlugin(): string {
-	const packed = execFileSync("npm", ["pack", "--silent", "--ignore-scripts", "--pack-destination", scratch], {
-		cwd: ROOT,
-		encoding: "utf8",
-	}).trim();
-	execFileSync("tar", ["-xzf", packed], { cwd: scratch });
-	return join(scratch, "package");
 }
 
 /** Runs `hunk session <args>` against the plugin's daemon, as an agent would; its output. */

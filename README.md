@@ -1,13 +1,13 @@
 # Hunk
 
-Shows [Hunk](https://hunk.dev)'s diff review of a session's working tree in a pane beside the conversation, in Pi Roam.
+Shows diffs and files in [Hunk](https://hunk.dev), beside the conversation, in Pi Roam.
 
 It is Hunk's own review page, live: the diff follows file changes, you write notes on lines, and agents add theirs.
 
 ## Install
 
 You need Pi Roam 1.10 or newer and a Hunk that can be embedded (`HUNK_REVIEW_FRAME_ORIGINS`, not in Hunk 0.26.0 or
-older).
+older). Files also need a Hunk with `hunk open --web`; without it they show as plain text, with a line saying why.
 
 ```sh
 curl -fsSL https://hunk.dev/install.sh | sh       # or: hunk update
@@ -18,8 +18,12 @@ Or in Pi Roam: **Plugins → Add plugin**, then `npm:pi-roam-hunk`. Reload the p
 
 ## Use
 
-Open a session that works in a Git repository, press **+** in its side area and pick **Hunk**. The button above the
-review restarts it.
+- **Ask the agent**: "show me the diff", "show me the last commit", "open src/app.ts at line 40". It opens Hunk beside
+  the chat with its `hunk__show` tool, and the chat keeps a card that opens it again.
+- **By hand**: press **+** in the session's side area and pick **Hunk** for the uncommitted changes. The button above the
+  review restarts it.
+- **Files**: a source file opened from the Files pane or a file link shows in Hunk. Press **Hunk** below the file to pick
+  the built-in viewer instead. Markdown, HTML, SVG and CSV files keep the viewers that draw them.
 
 Agents reach the same review with Hunk's own commands, on the plugin's port:
 
@@ -45,19 +49,25 @@ macOS and Linux):
 
 - The session must work on the device Pi runs on, and you must look at it on that device: the review loads from
   `127.0.0.1`.
-- It shows uncommitted changes (`hunk diff`), not a commit or a branch.
 - A review runs until you restart it, apply plugins that changed this one, or stop Pi. Its notes end with it.
+- Each commit, range or file is a Hunk process of its own. At most eight run at once: one more ends the one opened
+  longest ago, with its notes. Uncommitted changes don't count.
+- `hunk__show` can't tell the agent that a revision doesn't exist: the pane says so.
+- A file on another machine shows as plain text. So does any file for people who may not use this device at Global.
 - macOS and Linux. Windows is not supported yet.
 
 ## How it works
 
 The pane asks the plugin's server for a review of the conversation's folder. The server checks that you may use this
-device, runs `hunk diff --web --no-open` there (one process per folder) and answers the address Hunk prints. The pane
+device, runs `hunk diff`, `hunk show` or `hunk open` with `--web --no-open` there and answers the address Hunk prints. The pane
 shows that page in a sandboxed frame. It is on Hunk's origin, so it can't reach Pi's page, sign-in or data.
 
 Two pages must agree to that: the plugin lets Pi's page frame Hunk's origin, and starts Hunk with
 `HUNK_REVIEW_FRAME_ORIGINS` naming Pi's. Hunk's daemon reads that at its start, which is why the plugin uses a port of
 its own instead of the one your terminal reviews share.
+
+Pi Roam tells a file viewer a file's path but not its machine. The viewer therefore sends the digest of the text it was
+given, and the server opens this device's file only when it holds the same text.
 
 ## Develop
 

@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { findHunk } from "../find-hunk.ts";
-import { type HunkStartError, Hunks } from "../hunks.ts";
+import { type HunkStartError, Hunks, type Review } from "../hunks.ts";
 
 const PI = "http://127.0.0.1:8797";
 const ALLOWED = `default-src 'none'; frame-ancestors ${PI}`;
@@ -53,10 +53,13 @@ function serving(): string {
 	return `echo started >> "${home}/starts"\necho "http://127.0.0.1:${port}/review/$$/#capability=key"\nexec sleep 60`;
 }
 
+/** The uncommitted changes of the home folder. */
+const CHANGES = (): Review => ({ folder: home, target: { kind: "changes" } });
+
 /** How a review of the home folder fails with `command` as Hunk. */
 async function failure(command: string): Promise<HunkStartError> {
 	hunks = new Hunks({ command, port }, home);
-	return hunks.open(home, [PI]).then(
+	return hunks.open(CHANGES(), [PI]).then(
 		() => assert.fail("the review started"),
 		(error: HunkStartError) => error,
 	);
@@ -84,18 +87,49 @@ describe("finding Hunk", () => {
 describe("a review", () => {
 	it("starts once per folder, and again after a stop", async () => {
 		hunks = new Hunks({ command: await program("hunk", serving()), port }, home);
-		const [one, two] = await Promise.all([hunks.open(home, [PI]), hunks.open(home, [PI])]);
+		const [one, two] = await Promise.all([hunks.open(CHANGES(), [PI]), hunks.open(CHANGES(), [PI])]);
 		assert.equal(one, two);
-		await hunks.stop(home);
-		assert.notEqual(await hunks.open(home, [PI]), one);
+		await hunks.stop(CHANGES());
+		assert.notEqual(await hunks.open(CHANGES(), [PI]), one);
 		assert.equal((await readFile(join(home, "starts"), "utf8")).trim().split("\n").length, 2);
+	});
+
+	it("runs Hunk's command for each target, one process for a file whatever its line", async () => {
+		const script = `echo "$*" >> "${home}/starts"\necho "http://127.0.0.1:${port}/review/$$/#capability=key&at=file%2Fk%2Fline%2Fnew%2F1"\nexec sleep 60`;
+		hunks = new Hunks({ command: await program("hunk", script), port }, home);
+		const open = (target: Review["target"]) => hunks!.open({ folder: home, target }, [PI]);
+		await open({ kind: "commit", commit: "HEAD~1" });
+		await open({ kind: "range", range: "main...HEAD" });
+		const top = await open({ kind: "file", path: "-a.ts" });
+		const line = await open({ kind: "file", path: "-a.ts", line: 42 });
+		assert.match(top, /#capability=key$/);
+		assert.match(line, /#capability=key&at=file%2Fk%2Fline%2Fnew%2F42$/);
+		assert.deepEqual((await readFile(join(home, "starts"), "utf8")).trim().split("\n"), [
+			"show HEAD~1 --web --no-open",
+			"diff main...HEAD --web --no-open",
+			"open ./-a.ts --line 1 --web --no-open",
+		]);
+	});
+
+	it("ends the target asked for longest ago past eight, never the uncommitted changes", async () => {
+		hunks = new Hunks({ command: await program("hunk", serving()), port }, home);
+		const open = (n: number) => hunks!.open({ folder: home, target: { kind: "commit", commit: `c${n}` } }, [PI]);
+		const changes = await hunks.open(CHANGES(), [PI]);
+		const first = await open(0);
+		const second = await open(1);
+		for (let n = 2; n < 8; n++) await open(n);
+		assert.equal(await open(0), first, "still running, and now the last asked for");
+		await open(8);
+		assert.equal(await open(0), first);
+		assert.equal(await hunks.open(CHANGES(), [PI]), changes);
+		assert.notEqual(await open(1), second, "it had ended");
 	});
 
 	it("ends when the settings name another Hunk", async () => {
 		hunks = new Hunks({ command: await program("hunk", serving()), port }, home);
-		const before = await hunks.open(home, [PI]);
+		const before = await hunks.open(CHANGES(), [PI]);
 		await hunks.use({ command: await program("other", serving()), port });
-		assert.notEqual(await hunks.open(home, [PI]), before);
+		assert.notEqual(await hunks.open(CHANGES(), [PI]), before);
 	});
 });
 

@@ -32,6 +32,13 @@
 	min-block-size: 0;
 }
 
+/* In the File pane, as high as the viewer's place (`PaneHigh` measures it), Hunk's page scrolling inside. */
+.file {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+}
+
 .failed {
 	align-items: flex-start;
 	display: flex;
@@ -41,4 +48,19 @@
 
 .note {
 	color: var(--semantic-color-text-secondary);
+}
+
+/* A file Hunk can't show: why, over its text. */
+.plain {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	overflow: auto;
+}
+
+.text {
+	margin: 0;
+	-webkit-user-select: text;
+	user-select: text;
 }

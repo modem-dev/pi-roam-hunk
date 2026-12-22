@@ -1,26 +1,20 @@
-// The Hunk pane: the review of the folder a conversation works in, Hunk's own page in a frame. The page is on Hunk's
-// origin, not the Pi's, so it reaches nothing of the Pi; it follows file changes and keeps its notes by itself.
+// The Hunk pane: a review of the folder a conversation works in (its uncommitted changes, a commit, a range or one
+// file: the route's target), Hunk's own page in a frame.
 
 import { Button, IconButton, Text, Tooltip } from "@earendil-works/elanor-react";
-import { type SessionId, withAbortSignal } from "@earendil-works/pi-roam/v1";
+import type { SessionId } from "@earendil-works/pi-roam/v1";
 import type { Location } from "@earendil-works/pi-roam/v1/harness";
-import {
-	ErrorLine,
-	NotAvailable,
-	RestartAltIcon,
-	useAction,
-	useHeld,
-	useMessages,
-} from "@earendil-works/pi-roam/v1/web";
+import { ErrorLine, NotAvailable, RestartAltIcon, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useEffect, useEffectEvent, useState } from "react";
 import styles from "./hunk.module.css";
+import { HunkFrame, useHunkPage } from "./hunk-frame.tsx";
 import { messages } from "./messages.ts";
 import { HunkReview } from "./own.ts";
+import { parseTarget, targetCommand, targetName } from "./target.ts";
 
-/** The pane for conversation `conversation` of session `session`. */
-export function HunkPane({ session, conversation }: SidePartProps<undefined>) {
+/** The pane for conversation `conversation` of session `session`, at its route's target. */
+export function HunkPane({ session, conversation, route }: SidePartProps<string | undefined>) {
 	const { t } = useMessages(messages);
 	const where = useConversationLocation(session, conversation);
 	switch (where.kind) {
@@ -30,68 +24,78 @@ export function HunkPane({ session, conversation }: SidePartProps<undefined>) {
 			return <NotAvailable />;
 		case "failed":
 			return <ErrorLine text={where.error} />;
-		case "ready":
+		case "ready": {
 			if (where.chosen === null) return <Text className={styles.note}>{t("nowhere")}</Text>;
-			// Keyed by the place: another folder's review is another frame.
+			const target = parseTarget(route.value) ?? { kind: "changes" };
+			// Keyed by the place and what is shown there: another review is another frame, another line of a file isn't.
+			const key = JSON.stringify([where.chosen.machine, where.chosen.folder, ...targetCommand(target)]);
 			return (
-				<Review key={`${where.chosen.machine}\n${where.chosen.folder}`} location={where.chosen} session={session} />
+				<Review
+					key={key}
+					location={where.chosen}
+					name={targetName(target)}
+					onChanges={() => route.go(undefined)}
+					session={session}
+					target={route.value}
+				/>
 			);
+		}
 	}
 }
 
 /** What the pane reads of the review: its method alone. */
 const NOTHING = [] as const;
 
-/** What the last ask answered. */
-type Answer = { readonly kind: "ready"; readonly url: string } | { readonly kind: "failed"; readonly error: string };
-
-/** The review of `location`: asked for as the pane opens, and again on Restart. */
-function Review({ session, location }: { readonly session: SessionId; readonly location: Location }) {
+/** The review of `target` (called `name`; neither for uncommitted changes) in `location`. */
+function Review(props: {
+	readonly session: SessionId;
+	readonly location: Location;
+	readonly target: string | undefined;
+	readonly name: string | undefined;
+	readonly onChanges: () => void;
+}) {
+	const { session, location, target, name, onChanges } = props;
 	const { t } = useMessages(messages);
 	const hold = useHeld(HunkReview, { session }, NOTHING);
 	const review = hold.kind === "ready" ? hold.held.plain : undefined;
-	const action = useAction();
-	// Which ask this is: the first finds a running review, each later one restarts it.
-	const [asks, setAsks] = useState(0);
-	const [answer, setAnswer] = useState<Answer>();
-	const ask = useEffectEvent((restart: boolean, signal: AbortSignal) =>
-		action.overlap((ctx) => review!.open({ at: location, restart }, withAbortSignal(signal, ctx))),
+	const { answer, restart } = useHunkPage(review !== undefined, target ?? "", (again, ctx) =>
+		review!.open({ at: location, ...(target === undefined ? {} : { target }), restart: again }, ctx),
 	);
-	const ready = review !== undefined;
-	useEffect(() => {
-		if (!ready) return;
-		const left = new AbortController();
-		void ask(asks > 0, left.signal).then((result) => {
-			if (left.signal.aborted) return;
-			if (result.kind === "done") setAnswer({ kind: "ready", url: result.value.url });
-			else if (result.kind === "failed") setAnswer({ kind: "failed", error: result.error });
-		});
-		return () => left.abort();
-	}, [ready, asks]);
 	if (hold.kind === "unavailable") return <NotAvailable />;
 	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
-	const again = () => {
-		setAnswer(undefined);
-		setAsks((count) => count + 1);
-	};
+	const back =
+		name === undefined ? null : (
+			<Button data-hunk-changes="" hierarchy="tertiary" onClick={onChanges}>
+				{t("changes")}
+			</Button>
+		);
 	if (answer === undefined) return <Text className={styles.note}>{t("starting")}</Text>;
 	if (answer.kind === "failed")
 		return (
 			<div className={styles.failed}>
 				<ErrorLine text={answer.error} />
-				<Button data-hunk-try-again="" hierarchy="secondary" onClick={again}>
-					{t("tryAgain")}
-				</Button>
+				<div className={styles.bar}>
+					<Button data-hunk-try-again="" hierarchy="secondary" onClick={restart}>
+						{t("tryAgain")}
+					</Button>
+					{back}
+				</div>
 			</div>
 		);
 	return (
 		<div className={styles.pane}>
 			<div className={styles.bar}>
-				<Text className={styles.folder}>{location.folder}</Text>
+				<Text className={styles.folder}>{name ?? location.folder}</Text>
+				{back}
 				<Tooltip.Root>
 					<Tooltip.Trigger
 						render={
-							<IconButton aria-label={t("restart")} data-hunk-restart="" hierarchy="tertiary" onClick={again} />
+							<IconButton
+								aria-label={t("restart")}
+								data-hunk-restart=""
+								hierarchy="tertiary"
+								onClick={restart}
+							/>
 						}
 					>
 						<RestartAltIcon />
@@ -103,16 +107,7 @@ function Review({ session, location }: { readonly session: SessionId; readonly l
 					</Tooltip.Portal>
 				</Tooltip.Root>
 			</div>
-			<iframe
-				allow="clipboard-write"
-				className={styles.frame}
-				data-hunk-frame=""
-				referrerPolicy="no-referrer"
-				// Its own origin for its storage and its daemon; no way to move the Pi's page or open windows.
-				sandbox="allow-scripts allow-same-origin"
-				src={answer.url}
-				title={t("title")}
-			/>
+			<HunkFrame url={answer.url} />
 		</div>
 	);
 }

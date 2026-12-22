@@ -5,6 +5,17 @@ import { hunkPlugin } from "./plugin.ts";
 export const messages = hunkPlugin.messages({
 	en: {
 		title: "Hunk",
+		showing: (name: string) => `Opening ${name} in Hunk`,
+		showingChanges: "Opening the changes in Hunk",
+		showed: (name: string) => `Opened ${name} in Hunk`,
+		showedChanges: "Opened the changes in Hunk",
+		open: (name: string) => `Open ${name}`,
+		shownInHunk: "Shown in Hunk",
+		changes: "Uncommitted changes",
+		noTarget: "That names no commit, range or file Hunk can show.",
+		otherFile: "Hunk shows only files on this device.",
+		unreadable: "This file can't be shown as text.",
+		plain: (why: string) => `Shown without Hunk. ${why}`,
 		starting: "Starting Hunk…",
 		restart: "Restart review",
 		tryAgain: "Try again",
