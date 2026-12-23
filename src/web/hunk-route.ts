@@ -2,7 +2,7 @@
 // and Back returns to what was shown before. No piece: the uncommitted changes.
 
 import type { RouteShape } from "@earendil-works/pi-roam/v1/web";
-import { parseTarget } from "./target.ts";
+import { parseTarget } from "../shared/target.ts";
 
 /** The pane's route shape: a target's text; `changes`, as the agents' tool names it, is the start. */
 export const targetRoute: RouteShape<string | undefined> = {

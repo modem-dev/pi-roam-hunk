@@ -7,8 +7,8 @@ import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { findHunk } from "../find-hunk.ts";
-import { type HunkStartError, Hunks, type Review } from "../hunks.ts";
+import { findHunk } from "../src/server/find-hunk.ts";
+import { type HunkStartError, Hunks, type Review } from "../src/server/hunks.ts";
 
 const PI = "http://127.0.0.1:8797";
 const ALLOWED = `default-src 'none'; frame-ancestors ${PI}`;

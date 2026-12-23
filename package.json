@@ -19,9 +19,7 @@
 	"author": "Modem Labs Inc.",
 	"type": "module",
 	"files": [
-		"*.ts",
-		"*.tsx",
-		"*.css",
+		"src",
 		"plugin.json",
 		"CHANGELOG.md"
 	],

@@ -6,8 +6,8 @@ import { contribute, defineFacet, described, int, invalid, obj, opt, str } from 
 import { chord, defineExtension, section } from "@earendil-works/pi-roam/v1/worker";
 import { answered, defineTool, HarnessPlugins, Shows } from "@earendil-works/pi-roam/v1/worker/harness";
 import { hunkPlugin } from "./plugin.ts";
-import { formatTarget, parseTarget, type ReviewTarget, TARGET_MAX } from "./target.ts";
-import { SHOW_TOOL } from "./tool-name.ts";
+import { formatTarget, parseTarget, type ReviewTarget, TARGET_MAX } from "./shared/target.ts";
+import { SHOW_TOOL } from "./shared/tool-name.ts";
 
 export default defineFacet((host) => {
 	contribute(host, hunkPlugin.id("agent"), (self) => {

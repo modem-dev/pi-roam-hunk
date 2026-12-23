@@ -5,8 +5,8 @@
 import { type Context, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import { useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useEffectEvent, useState } from "react";
+import { messages } from "../shared/messages.ts";
 import styles from "./hunk.module.css";
-import { messages } from "./messages.ts";
 
 /** What the last ask answered; `undefined` while it is under way. */
 export type Answer =

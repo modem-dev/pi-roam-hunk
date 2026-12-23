@@ -3,7 +3,7 @@
 
 import { bool, int, method, obj, opt, Server, SessionId, str } from "@earendil-works/pi-roam/v1";
 import { LocationInput } from "@earendil-works/pi-roam/v1/harness";
-import { hunkPlugin } from "./plugin.ts";
+import { hunkPlugin } from "../plugin.ts";
 import { TARGET_MAX } from "./target.ts";
 
 /**

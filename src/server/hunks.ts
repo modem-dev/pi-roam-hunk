@@ -3,9 +3,9 @@
 // its pane is closed and ends with a restart of it, a change of the settings, the plugin's reload or the server's stop.
 
 import { type ChildProcess, spawn } from "node:child_process";
+import { type ReviewTarget, targetCommand } from "../shared/target.ts";
 import { findHunk } from "./find-hunk.ts";
 import { type HunkSettings, hunkOrigin } from "./settings.ts";
-import { type ReviewTarget, targetCommand } from "./target.ts";
 
 /** How long Hunk may take to print its address (its own wait for the daemon is shorter). */
 const START_MS = 30_000;

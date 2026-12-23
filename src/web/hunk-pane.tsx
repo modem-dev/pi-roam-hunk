@@ -7,11 +7,11 @@ import type { Location } from "@earendil-works/pi-roam/v1/harness";
 import { ErrorLine, NotAvailable, RestartAltIcon, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
+import { messages } from "../shared/messages.ts";
+import { HunkReview } from "../shared/own.ts";
+import { parseTarget, targetCommand, targetName } from "../shared/target.ts";
 import styles from "./hunk.module.css";
 import { HunkFrame, useHunkPage } from "./hunk-frame.tsx";
-import { messages } from "./messages.ts";
-import { HunkReview } from "./own.ts";
-import { parseTarget, targetCommand, targetName } from "./target.ts";
 
 /** The pane for conversation `conversation` of session `session`, at its route's target. */
 export function HunkPane({ session, conversation, route }: SidePartProps<string | undefined>) {

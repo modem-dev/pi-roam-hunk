@@ -5,13 +5,13 @@ import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { CodeIcon } from "@earendil-works/pi-roam/v1/web";
 import { fileViewer } from "@earendil-works/pi-roam/v1/web/files";
 import { SessionParts, sidePart, toolCard } from "@earendil-works/pi-roam/v1/web/transcript";
-import { HUNK_VIEWER } from "./hunk-file.tsx";
-import { HunkPane } from "./hunk-pane.tsx";
-import { targetRoute } from "./hunk-route.ts";
-import { messages } from "./messages.ts";
-import { HunkPaneToken } from "./pane-token.ts";
-import { showCard } from "./show-card.tsx";
-import { SHOW_TOOL } from "./tool-name.ts";
+import { messages } from "./shared/messages.ts";
+import { SHOW_TOOL } from "./shared/tool-name.ts";
+import { HUNK_VIEWER } from "./web/hunk-file.tsx";
+import { HunkPane } from "./web/hunk-pane.tsx";
+import { targetRoute } from "./web/hunk-route.ts";
+import { HunkPaneToken } from "./web/pane-token.ts";
+import { showCard } from "./web/show-card.tsx";
 
 export default defineFacet((_host, self) => {
 	self.contribute(SessionParts, [

@@ -1,6 +1,6 @@
 // The texts people read: the pane's, and the server's refusals.
 
-import { hunkPlugin } from "./plugin.ts";
+import { hunkPlugin } from "../plugin.ts";
 
 /** The first Hunk that shows here: named, because `hunk update` alone installs only stable releases. */
 const NEEDED_HUNK = "0.27.0-beta.0";

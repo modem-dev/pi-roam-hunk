@@ -35,12 +35,12 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import { MachineConnections, reachMachine } from "@earendil-works/pi-roam/v1/server/environments";
 import { placeReachNow } from "@earendil-works/pi-roam/v1/server/files";
-import { HunkStartError, Hunks } from "./hunks.ts";
-import { messages } from "./messages.ts";
-import { HunkFiles, HunkReview } from "./own.ts";
 import { hunkPlugin } from "./plugin.ts";
-import { DEFAULTS, HunkFile, type HunkSettings, hunkOrigin, SETTINGS_REPORTER, settingsOf } from "./settings.ts";
-import { formatTarget, parseTarget } from "./target.ts";
+import { HunkStartError, Hunks } from "./server/hunks.ts";
+import { DEFAULTS, HunkFile, type HunkSettings, hunkOrigin, SETTINGS_REPORTER, settingsOf } from "./server/settings.ts";
+import { messages } from "./shared/messages.ts";
+import { HunkFiles, HunkReview } from "./shared/own.ts";
+import { formatTarget, parseTarget } from "./shared/target.ts";
 
 /** The running reviews, one object for the plugin's life: its end stops them. */
 const HunkProcesses = hunkPlugin.local("processes", {

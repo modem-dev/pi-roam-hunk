@@ -3,9 +3,9 @@
 import { FileCard, IconButton, Tooltip } from "@earendil-works/elanor-react";
 import { CodeIcon, OpenInFullIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type CardCall, type ItemCall, type ToolCard, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
-import { messages } from "./messages.ts";
+import { messages } from "../shared/messages.ts";
+import { formatTarget, parseTarget, type ReviewTarget, targetName } from "../shared/target.ts";
 import { HunkPaneToken } from "./pane-token.ts";
-import { formatTarget, parseTarget, type ReviewTarget, targetName } from "./target.ts";
 
 /** The target `call`'s arguments name, as the model wrote them; `undefined` for arguments that name none. */
 function calledTarget({ args }: CardCall): ReviewTarget | undefined {

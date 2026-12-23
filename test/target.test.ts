@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { formatTarget, parseTarget, type ReviewTarget, targetCommand, targetName } from "../target.ts";
+import { formatTarget, parseTarget, type ReviewTarget, targetCommand, targetName } from "../src/shared/target.ts";
 
 describe("a target", () => {
 	const targets: readonly ReviewTarget[] = [

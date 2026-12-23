@@ -5,7 +5,7 @@
 
 import { int, obj, opt, type Static, str } from "@earendil-works/pi-roam/v1";
 import { type ConfigState, defineConfigFile, type LayerRead } from "@earendil-works/pi-roam/v1/server";
-import { hunkPlugin } from "./plugin.ts";
+import { hunkPlugin } from "../plugin.ts";
 
 /** What the plugin runs: Hunk's executable (a name to look up, or a path) and its daemon's port. */
 export type HunkSettings = { readonly command: string; readonly port: number };

@@ -6,10 +6,10 @@ import { Text } from "@earendil-works/elanor-react";
 import { CodeText, codeLanguage, useAction, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { FileViewer, FileViewerProps } from "@earendil-works/pi-roam/v1/web/files";
 import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { messages } from "../shared/messages.ts";
+import { HunkFiles } from "../shared/own.ts";
 import styles from "./hunk.module.css";
 import { HunkFrame, useHunkPage } from "./hunk-frame.tsx";
-import { messages } from "./messages.ts";
-import { HunkFiles } from "./own.ts";
 
 /**
  * The files Hunk opens: source, configuration and plain text. Not those another viewer draws (Markdown, HTML, SVG, CSV),
