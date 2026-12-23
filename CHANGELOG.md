@@ -4,8 +4,7 @@
 
 ### Added
 
-- **Send notes** in the Hunk pane sends the notes you wrote there to the session's agent, which can answer in their
-  threads.
+- The Hunk pane offers to send the notes you wrote there to the session's agent, which can answer in their threads.
 
 ### Changed
 

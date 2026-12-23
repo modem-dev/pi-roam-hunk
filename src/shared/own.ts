@@ -34,7 +34,8 @@ export const HunkNotes = hunkPlugin.entry<HunkNotesData>("notes");
  * `at`'s folder, or finds the one already running there, and answers its page's address. The address carries the
  * review's access key: it goes to the pane's frame and nowhere else. `restart` ends the running one first, its notes
  * with it. `send` delivers the notes people wrote in that review and nobody sent as they are now to the session's agent,
- * as the caller's message; it answers how many. `requestId` makes a retry of one send land once.
+ * as the caller's message; it answers how many. `requestId` makes a retry of one send land once. `waiting` counts those
+ * notes: Hunk tells nobody of a new one, so the pane asks.
  */
 export const HunkReview = hunkPlugin.remote("review", {
 	version: 1,
@@ -46,6 +47,10 @@ export const HunkReview = hunkPlugin.remote("review", {
 		open: method(
 			obj({ at: LocationInput, target: opt(str({ min: 1, max: TARGET_MAX })), restart: opt(bool()) }),
 			obj({ url: str() }),
+		),
+		waiting: method(
+			obj({ at: LocationInput, target: opt(str({ min: 1, max: TARGET_MAX })) }),
+			obj({ count: int({ min: 0 }) }),
 		),
 		send: method(
 			obj({

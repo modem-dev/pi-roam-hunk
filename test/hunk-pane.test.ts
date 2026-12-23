@@ -156,39 +156,36 @@ it("opens beside the chat when the agent shows a commit, with a card to open it 
 	assert.deepEqual(page.server.errors, []);
 });
 
-it("sends the notes a person wrote to the agent, each once", { skip: SKIP }, async () => {
+it("offers to send the notes a person wrote, and sends each once", { skip: SKIP }, async () => {
 	const repository = await madeRepository();
-	page = await openedPane(repository, "modem.hunk.review", ["Because of the question."]);
+	page = await openedPane(repository, "modem.hunk.review", ["Because of the question.", "Both noted."]);
 	const { browser } = page;
+	const waits = (count: number) => browser.wait(`document.querySelector("[data-hunk-send='${count}']") !== null`);
+	const none = `document.querySelector("[data-hunk-send]") === null`;
 	await shows(browser, "answer = 42");
-	const send = "[data-hunk-send]";
-	await browser.click(send);
-	await browser.wait(`document.querySelector("${send}").textContent.includes("No new notes")`);
+	assert.equal(await browser.evaluate(none), true, "nothing to send yet");
 
-	// Written as a person writes one: in Hunk's own page, on the selected line.
-	const { x, y, height } = await browser.box("[data-hunk-frame]");
-	const mouse = { x: x + 200, y: y + height - 120, button: "left", buttons: 1, clickCount: 1 };
-	for (const type of ["mousePressed", "mouseReleased"])
-		await browser.call("Input.dispatchMouseEvent", { ...mouse, type });
-	await press(browser, "c", "KeyC", 67);
-	await showsField(browser);
-	await browser.call("Input.insertText", { text: "Why <42> & not 41?" });
-	await press(browser, "Enter", "Enter", 13, SAVE_WITH);
-	// A field's text is no text of the page: once it shows, the note is saved.
-	await shows(browser, "Why <42> & not 41?");
-	await browser.click(send);
+	await writeNote(browser, "Why <42> & not 41?");
+	await waits(1);
+	await browser.screenshot(join(SHOTS, "hunk-send.png"));
+	await browser.click("[data-hunk-send]");
 	await browser.wait(`document.querySelector("[data-hunk-sent='1']") !== null`);
 	const sent = await browser.text("[data-hunk-sent]");
 	assert.match(sent, /1 note from Hunk/);
 	assert.match(sent, /a\.ts:1/);
 	assert.match(sent, /Why <42> & not 41\?/);
+	await browser.wait(none);
 	await browser.wait(`document.body.textContent.includes("Because of the question.")`);
 	await browser.screenshot(join(SHOTS, "hunk-sent.png"));
 
-	await browser.wait(`document.querySelector("${send}").textContent.includes("Send notes")`);
-	await browser.click(send);
-	await browser.wait(`document.querySelector("${send}").textContent.includes("No new notes")`);
-	assert.equal(await browser.evaluate(`document.querySelectorAll("[data-hunk-sent]").length`), 1);
+	// More of them, after the agent answered: the button is back for those alone.
+	await writeNote(browser, "Second");
+	await waits(1);
+	await writeNote(browser, "Third");
+	await waits(2);
+	await browser.click("[data-hunk-send]");
+	await browser.wait(`document.querySelector("[data-hunk-sent='2']") !== null`);
+	await browser.wait(none);
 	assert.deepEqual(browser.errors, []);
 	assert.deepEqual(page.server.errors, []);
 });
@@ -215,6 +212,20 @@ async function press(browser: Browser, key: string, code: string, virtual: numbe
 			windowsVirtualKeyCode: virtual,
 			...(type === "keyDown" ? text : {}),
 		});
+}
+
+/** Writes note `text` as a person does: in Hunk's own page, on the selected line. */
+async function writeNote(browser: Browser, text: string): Promise<void> {
+	const { x, y, height } = await browser.box("[data-hunk-frame]");
+	const mouse = { x: x + 200, y: y + height - 60, button: "left", buttons: 1, clickCount: 1 };
+	for (const type of ["mousePressed", "mouseReleased"])
+		await browser.call("Input.dispatchMouseEvent", { ...mouse, type });
+	await press(browser, "c", "KeyC", 67);
+	await showsField(browser);
+	await browser.call("Input.insertText", { text });
+	await press(browser, "Enter", "Enter", 13, SAVE_WITH);
+	// A field's text is no text of the page: once it shows, the note is saved.
+	await shows(browser, text);
 }
 
 /** Waits until Hunk's page has a note's text field with the focus. */

@@ -20,7 +20,7 @@ You also need Pi Roam 1.10 or newer. Then:
 pi-roam plugin install npm:pi-roam-hunk
 ```
 
-Or in Pi Roam: **Plugins → Add plugin**, then `npm:pi-roam-hunk`. Reload the page once after installing.
+Or in Pi Roam: **Plugins → Add plugin**, then `npm:pi-roam-hunk`. Reload the page once after installing or updating.
 
 ## Use
 
@@ -28,9 +28,9 @@ Or in Pi Roam: **Plugins → Add plugin**, then `npm:pi-roam-hunk`. Reload the p
   the chat with its `hunk__show` tool, and the chat keeps a card that opens it again.
 - **By hand**: press **+** in the session's side area and pick **Hunk** for the uncommitted changes. The button above the
   review restarts it.
-- **Send notes**: write notes on lines in Hunk, then press **Send notes** above the review. They reach the session's agent
-  as your message, each with its file and lines, and the agent can answer in the note's thread. Each note goes once; one
-  you change goes again.
+- **Send notes**: write notes on lines in Hunk, and a button above the review offers to send them to the session's agent.
+  They arrive as your message, each with its file and lines, and the agent can answer in the note's thread. Each note
+  goes once; one you change goes again.
 - **Files**: a source file opened from the Files pane or a file link shows in Hunk. Press **Hunk** below the file to pick
   the built-in viewer instead. Markdown, HTML, SVG and CSV files keep the viewers that draw them.
 

@@ -175,6 +175,10 @@ function serveReview(host: FacetHost<PiRoamPrincipal>): void {
 						},
 						ctx,
 					),
+				waiting: async ({ at, target }, ctx: Ctx<PiRoamPrincipal>) => {
+					const review = { folder: await placed(at, ctx), ...(target === undefined ? {} : { target }) };
+					return { count: (await processes.unsent(review, ctx))?.notes.length ?? 0 };
+				},
 				send: async ({ at, target, requestId }, ctx: Ctx<PiRoamPrincipal>) => {
 					const review = { folder: await placed(at, ctx), ...(target === undefined ? {} : { target }) };
 					const unsent = await processes.unsent(review, ctx);
