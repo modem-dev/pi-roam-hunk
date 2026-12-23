@@ -25,6 +25,40 @@
 	white-space: nowrap;
 }
 
+/*
+ * Send, over Hunk's page: a button as Hunk draws its own (small, bordered, an icon before the words), in the Pi's
+ * colours, since Hunk's theme is its page's own. Doubled to win over Elanor's button.
+ */
+.send.send {
+	align-items: center;
+	background: var(--semantic-color-background-surface);
+	block-size: 26px;
+	border: 1px solid var(--semantic-color-border-primary);
+	border-radius: 6px;
+	box-shadow: none;
+	color: var(--semantic-color-text-primary);
+	display: inline-flex;
+	flex: none;
+	font-size: 12px;
+	gap: 6px;
+	line-height: 18px;
+	min-block-size: 0;
+	padding: 0 9px;
+}
+
+.send.send:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.send.send:active {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.send.send svg {
+	block-size: 13px;
+	inline-size: 13px;
+}
+
 .said {
 	color: var(--semantic-color-text-secondary);
 	flex: none;

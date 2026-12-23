@@ -2,9 +2,9 @@
 // tells nobody of a new note, so the count is asked for: while the person is in Hunk's page, the only place they write
 // one, and as they come and go. Each ask runs a command of Hunk's, so none is made while nobody can be writing.
 
-import { Button, Text } from "@earendil-works/elanor-react";
+import { Button, Text, Tooltip } from "@earendil-works/elanor-react";
 import { type Context, withAbortSignal } from "@earendil-works/pi-roam/v1";
-import { ErrorLine, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { ChatBubbleIcon, ErrorLine, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { messages } from "../shared/messages.ts";
 import styles from "./hunk.module.css";
@@ -76,9 +76,27 @@ export function SendNotes({
 				{sent > 0 && count === 0 ? t("sentNotes", sent) : ""}
 			</Text>
 			{count === 0 ? null : (
-				<Button data-hunk-send={count} hierarchy="primary" onClick={() => void press()} pending={sending.pending}>
-					{t("send", count)}
-				</Button>
+				<Tooltip.Root>
+					<Tooltip.Trigger
+						render={
+							<Button
+								className={styles.send}
+								data-hunk-send={count}
+								hierarchy="tertiary"
+								onClick={() => void press()}
+								pending={sending.pending}
+							/>
+						}
+					>
+						<ChatBubbleIcon />
+						{t("send", count)}
+					</Tooltip.Trigger>
+					<Tooltip.Portal>
+						<Tooltip.Positioner>
+							<Tooltip.Popup>{t("sendHint")}</Tooltip.Popup>
+						</Tooltip.Positioner>
+					</Tooltip.Portal>
+				</Tooltip.Root>
 			)}
 		</>
 	);
