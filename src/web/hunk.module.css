@@ -64,3 +64,41 @@
 	-webkit-user-select: text;
 	user-select: text;
 }
+
+/* Notes sent from Hunk, in the transcript. */
+.sent,
+.sentList,
+.sentNote {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+}
+
+.sent {
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.sentList {
+	gap: var(--semantic-dimension-space-gap-medium);
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.sentNote {
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.where {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	overflow-wrap: anywhere;
+}
+
+.answers {
+	border-inline-start: 2px solid var(--semantic-color-border-primary);
+	color: var(--semantic-color-text-secondary);
+	margin: 0;
+	padding-inline-start: var(--semantic-dimension-space-padding-small);
+	white-space: pre-wrap;
+}

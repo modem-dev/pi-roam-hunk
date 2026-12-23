@@ -156,12 +156,72 @@ it("opens beside the chat when the agent shows a commit, with a card to open it 
 	assert.deepEqual(page.server.errors, []);
 });
 
+it("sends the notes a person wrote to the agent, each once", { skip: SKIP }, async () => {
+	const repository = await madeRepository();
+	page = await openedPane(repository, "modem.hunk.review", ["Because of the question."]);
+	const { browser } = page;
+	await shows(browser, "answer = 42");
+	const send = "[data-hunk-send]";
+	await browser.click(send);
+	await browser.wait(`document.querySelector("${send}").textContent.includes("No new notes")`);
+
+	// Written as a person writes one: in Hunk's own page, on the selected line.
+	const { x, y, height } = await browser.box("[data-hunk-frame]");
+	const mouse = { x: x + 200, y: y + height - 120, button: "left", buttons: 1, clickCount: 1 };
+	for (const type of ["mousePressed", "mouseReleased"])
+		await browser.call("Input.dispatchMouseEvent", { ...mouse, type });
+	await press(browser, "c", "KeyC", 67);
+	await showsField(browser);
+	await browser.call("Input.insertText", { text: "Why <42> & not 41?" });
+	await press(browser, "Enter", "Enter", 13, SAVE_WITH);
+	// A field's text is no text of the page: once it shows, the note is saved.
+	await shows(browser, "Why <42> & not 41?");
+	await browser.click(send);
+	await browser.wait(`document.querySelector("[data-hunk-sent='1']") !== null`);
+	const sent = await browser.text("[data-hunk-sent]");
+	assert.match(sent, /1 note from Hunk/);
+	assert.match(sent, /a\.ts:1/);
+	assert.match(sent, /Why <42> & not 41\?/);
+	await browser.wait(`document.body.textContent.includes("Because of the question.")`);
+	await browser.screenshot(join(SHOTS, "hunk-sent.png"));
+
+	await browser.wait(`document.querySelector("${send}").textContent.includes("Send notes")`);
+	await browser.click(send);
+	await browser.wait(`document.querySelector("${send}").textContent.includes("No new notes")`);
+	assert.equal(await browser.evaluate(`document.querySelectorAll("[data-hunk-sent]").length`), 1);
+	assert.deepEqual(browser.errors, []);
+	assert.deepEqual(page.server.errors, []);
+});
+
 it("says why a folder in no repository has no review", { skip: SKIP }, async () => {
 	const folder = await mkdtemp(join(scratch, "plain-"));
 	page = await openedPane(folder);
 	await page.browser.wait(`document.querySelector("[data-hunk-try-again]") !== null`);
 	assert.match(await page.browser.text("body"), /must be run inside a Git repository/);
 });
+
+/** The DevTools' bit of the key that saves a note with Enter: Cmd on a Mac, else Ctrl. */
+const SAVE_WITH = process.platform === "darwin" ? 4 : 2;
+
+/** Presses a key where the browser's focus is, in the frame too. */
+async function press(browser: Browser, key: string, code: string, virtual: number, modifiers = 0): Promise<void> {
+	const text = key.length === 1 && modifiers === 0 ? { text: key } : {};
+	for (const type of ["keyDown", "keyUp"])
+		await browser.call("Input.dispatchKeyEvent", {
+			type,
+			key,
+			code,
+			modifiers,
+			windowsVirtualKeyCode: virtual,
+			...(type === "keyDown" ? text : {}),
+		});
+}
+
+/** Waits until Hunk's page has a note's text field with the focus. */
+async function showsField(browser: Browser): Promise<void> {
+	while (!(await inFrame<boolean>(browser, `document.activeElement?.tagName === "TEXTAREA"`)))
+		await new Promise((resolve) => setTimeout(resolve, 100));
+}
 
 /** The session's chat alone. */
 const NO_VIEW = "";
@@ -284,11 +344,24 @@ async function shows(browser: Browser, text: string): Promise<void> {
 
 /** The text Hunk's page shows, its shadow roots' too; `""` while the frame isn't there or navigates. */
 async function frameText(browser: Browser): Promise<string> {
+	return (
+		(await inFrame<string>(
+			browser,
+			`(() => {
+				const read = (root) => [...root.querySelectorAll("*")].map((e) => e.shadowRoot ? e.shadowRoot.textContent + read(e.shadowRoot) : "").join("");
+				return document.body.textContent + read(document);
+			})()`,
+		)) ?? ""
+	);
+}
+
+/** `expression`'s value in Hunk's page; `undefined` while the frame isn't there or navigates. */
+async function inFrame<T>(browser: Browser, expression: string): Promise<T | undefined> {
 	type Frame = { readonly id: string; readonly url: string };
 	type Tree = { readonly frame: Frame; readonly childFrames?: readonly Tree[] };
 	const { frameTree } = (await browser.call("Page.getFrameTree")) as { readonly frameTree: Tree };
 	const frame = frameTree.childFrames?.find((child) => child.frame.url.startsWith(`http://127.0.0.1:${port}/`))?.frame;
-	if (frame === undefined) return "";
+	if (frame === undefined) return undefined;
 	try {
 		const world = (await browser.call("Page.createIsolatedWorld", { frameId: frame.id })) as {
 			readonly executionContextId: number;
@@ -296,14 +369,11 @@ async function frameText(browser: Browser): Promise<string> {
 		const answer = (await browser.call("Runtime.evaluate", {
 			contextId: world.executionContextId,
 			returnByValue: true,
-			expression: `(() => {
-				const read = (root) => [...root.querySelectorAll("*")].map((e) => e.shadowRoot ? e.shadowRoot.textContent + read(e.shadowRoot) : "").join("");
-				return document.body.textContent + read(document);
-			})()`,
-		})) as { readonly result: { readonly value?: string } };
-		return answer.result.value ?? "";
+			expression,
+		})) as { readonly result: { readonly value?: T } };
+		return answer.result.value;
 	} catch {
-		return "";
+		return undefined;
 	}
 }
 

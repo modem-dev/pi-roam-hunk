@@ -3,8 +3,10 @@
 // its pane is closed and ends with a restart of it, a change of the settings, the plugin's reload or the server's stop.
 
 import { type ChildProcess, spawn } from "node:child_process";
+import type { HunkNote } from "../shared/own.ts";
 import { type ReviewTarget, targetCommand } from "../shared/target.ts";
 import { findHunk } from "./find-hunk.ts";
+import { type ReviewAddress, readNotes } from "./notes.ts";
 import { type HunkSettings, hunkOrigin } from "./settings.ts";
 
 /** How long Hunk may take to print its address (its own wait for the daemon is shorter). */
@@ -41,8 +43,18 @@ export class HunkStartError extends Error {
 /** What a review shows: `target`, seen from `folder`. */
 export type Review = { readonly folder: string; readonly target: ReviewTarget };
 
-/** One review: its process, and its address once Hunk's page is known to show. */
-type Running = { readonly child: ChildProcess; readonly url: Promise<string>; readonly changes: boolean };
+/**
+ * One review: its process, its address once Hunk's page is known to show, how Hunk's commands reach it, and the notes
+ * already sent, each as it was then.
+ */
+type Running = {
+	readonly child: ChildProcess;
+	readonly url: Promise<string>;
+	readonly changes: boolean;
+	readonly program: string;
+	readonly port: number;
+	readonly sent: Map<string, string>;
+};
 
 /** The running reviews by what they show, the one asked for last at the end. */
 export class Hunks {
@@ -74,6 +86,26 @@ export class Hunks {
 		this.#endOldest();
 		const url = await running.url;
 		return review.target.kind === "file" ? atLine(url, review.target.line) : url;
+	}
+
+	/**
+	 * The notes people wrote in `review` that weren't sent as they are now (a changed one counts as new), and where the
+	 * agent answers them; `undefined` when it doesn't run.
+	 */
+	async unsent(review: Review): Promise<{ readonly notes: HunkNote[]; readonly address: ReviewAddress } | undefined> {
+		const running = this.#running.get(keyOf(review));
+		if (running === undefined) return undefined;
+		const id = /\/review\/([\w-]+)\//.exec(await running.url)?.[1];
+		if (id === undefined) return undefined;
+		const address = { program: running.program, port: running.port, id };
+		const notes = await readNotes(address);
+		return { notes: notes.filter((note) => running.sent.get(note.id) !== note.body), address };
+	}
+
+	/** Remembers `notes` of `review` as sent. */
+	markSent(review: Review, notes: readonly HunkNote[]): void {
+		const running = this.#running.get(keyOf(review));
+		for (const { id, body } of notes) running?.sent.set(id, body);
 	}
 
 	/** Ends `review`; nothing when it doesn't run. */
@@ -117,7 +149,7 @@ export class Hunks {
 			await checkFraming(address, framers);
 			return address;
 		});
-		const running: Running = { child, url, changes: target.kind === "changes" };
+		const running: Running = { child, url, changes: target.kind === "changes", program, port, sent: new Map() };
 		this.#running.set(key, running);
 		const forget = () => {
 			if (this.#running.get(key) === running) this.#running.delete(key);

@@ -159,3 +159,53 @@ describe("a Hunk that can't show", () => {
 		assert.equal(elsewhere.problem, "failed");
 	});
 });
+
+describe("notes of a review", () => {
+	/** A Hunk whose list of notes is what `notes.json` in the home folder holds. */
+	const noting = () =>
+		`if [ "$1" = session ]; then echo "$@" >> "${home}/asked"; cat "${home}/notes.json"; exit; fi\n${serving()}`;
+	const review = () => ({ folder: home, target: { kind: "changes" } as const });
+	const write = (...bodies: string[]) =>
+		writeFile(
+			join(home, "notes.json"),
+			JSON.stringify({
+				comments: bodies.map((body, index) => ({
+					noteId: `user:${index}`,
+					source: "user",
+					filePath: "a.ts",
+					newRange: [1, 1],
+					body,
+				})),
+			}),
+		);
+
+	it("are unsent until sent, and again once changed", async () => {
+		hunks = new Hunks({ command: await program("hunk", noting()), port }, home);
+		await hunks.open(review(), [PI]);
+		await write("One", "Two");
+		const first = await hunks.unsent(review());
+		assert.deepEqual(
+			first?.notes.map(({ body }) => body),
+			["One", "Two"],
+		);
+		hunks.markSent(review(), first!.notes);
+		assert.deepEqual((await hunks.unsent(review()))?.notes, []);
+		await write("One", "Two, but shorter", "Three");
+		assert.deepEqual(
+			(await hunks.unsent(review()))?.notes.map(({ body }) => body),
+			["Two, but shorter", "Three"],
+		);
+		assert.match(await readFile(join(home, "asked"), "utf8"), /^session comment list \d+ --type all --json$/m);
+	});
+
+	it("are none where no review runs, and all new in a restarted one", async () => {
+		hunks = new Hunks({ command: await program("hunk", noting()), port }, home);
+		assert.equal(await hunks.unsent(review()), undefined);
+		await write("One");
+		await hunks.open(review(), [PI]);
+		hunks.markSent(review(), (await hunks.unsent(review()))!.notes);
+		await hunks.stop(review());
+		await hunks.open(review(), [PI]);
+		assert.equal((await hunks.unsent(review()))?.notes.length, 1);
+	});
+});

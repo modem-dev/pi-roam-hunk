@@ -1,6 +1,6 @@
 {
 	"name": "pi-roam-hunk",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"description": "Hunk's diff review of a session's working tree, in a pane beside the conversation in Pi Roam.",
 	"keywords": [
 		"pi-roam",

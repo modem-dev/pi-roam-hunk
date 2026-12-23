@@ -7,6 +7,7 @@ import { homedir } from "node:os";
 import { basename, dirname } from "node:path";
 import {
 	allow,
+	arr,
 	bool,
 	type Ctx,
 	contribute,
@@ -14,14 +15,18 @@ import {
 	deny,
 	type FacetHost,
 	forbidden,
+	int,
 	invalid,
 	method,
+	nul,
 	obj,
 	opt,
 	type PiRoamPrincipal,
 	str,
+	union,
 } from "@earendil-works/pi-roam/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import type { LocationInput } from "@earendil-works/pi-roam/v1/harness";
 import {
 	ConfigFiles,
 	callerOfPrincipal,
@@ -37,10 +42,11 @@ import { MachineConnections, reachMachine } from "@earendil-works/pi-roam/v1/ser
 import { placeReachNow } from "@earendil-works/pi-roam/v1/server/files";
 import { hunkPlugin } from "./plugin.ts";
 import { HunkStartError, Hunks } from "./server/hunks.ts";
+import { sendNotes } from "./server/send-notes.ts";
 import { DEFAULTS, HunkFile, type HunkSettings, hunkOrigin, SETTINGS_REPORTER, settingsOf } from "./server/settings.ts";
 import { messages } from "./shared/messages.ts";
-import { HunkFiles, HunkReview } from "./shared/own.ts";
-import { formatTarget, parseTarget } from "./shared/target.ts";
+import { HunkFiles, HunkNote, HunkReview } from "./shared/own.ts";
+import { formatTarget, parseTarget, targetName } from "./shared/target.ts";
 
 /** The running reviews, one object for the plugin's life: its end stops them. */
 const HunkProcesses = hunkPlugin.local("processes", {
@@ -48,6 +54,12 @@ const HunkProcesses = hunkPlugin.local("processes", {
 	params: {},
 	members: {
 		open: method(obj({ folder: str(), target: opt(str()), restart: opt(bool()) }), obj({ url: str() })),
+		/** The notes not sent yet, and how the agent reaches their review; `null` when it doesn't run. */
+		unsent: method(
+			obj({ folder: str(), target: opt(str()) }),
+			union([obj({ notes: arr(HunkNote), address: obj({ program: str(), port: int(), id: str() }) }), nul()]),
+		),
+		markSent: method(obj({ folder: str(), target: opt(str()), notes: arr(HunkNote) })),
 	},
 });
 
@@ -72,11 +84,20 @@ export default defineFacet((host) => {
 			(opened) => opened.close(),
 		);
 		return {
-			open: async ({ folder, target: text, restart }) => {
-				const target = parseTarget(text);
-				if (target === undefined)
-					throw invalid("args", "hunk: no such target", { message: messages.message("noTarget") });
-				const review = { folder, target };
+			unsent: async (review) => {
+				try {
+					return (await hunks.unsent(reviewOf(review))) ?? null;
+				} catch (error) {
+					const why = error instanceof Error ? error.message : String(error);
+					throw invalid("args", `hunk: ${why}`, { message: messages.message("notesFailed", why) });
+				}
+			},
+			markSent: async ({ notes, ...review }) => {
+				hunks.markSent(reviewOf(review), notes);
+				return null;
+			},
+			open: async ({ restart, ...named }) => {
+				const review = reviewOf(named);
 				const at = runtime.value.listening();
 				if (at === undefined)
 					throw invalid("args", "hunk: the server isn't listening", { message: messages.message("notListening") });
@@ -94,6 +115,13 @@ export default defineFacet((host) => {
 	serveReview(host);
 	serveFiles(host);
 });
+
+/** What a review names: its folder and its target's text; refused for a text that names none. */
+function reviewOf({ folder, target: text }: { readonly folder: string; readonly target?: string | undefined }) {
+	const target = parseTarget(text);
+	if (target === undefined) throw invalid("args", "hunk: no such target", { message: messages.message("noTarget") });
+	return { folder, target };
+}
 
 /** Lets the Pi's page frame Hunk's origin. */
 function framingOf(settings: HunkSettings) {
@@ -114,36 +142,57 @@ function serveReview(host: FacetHost<PiRoamPrincipal>): void {
 			const things = self.get(Things, {});
 			const processes = self.get(HunkProcesses, {});
 			const keep = self.registry(MachineConnections);
+			const runtime = self.registry(ServerRuntime);
+			/** `at`'s folder as this device spells it, for a caller who may use this device. */
+			const placed = async ({ machine, folder }: LocationInput, ctx: Ctx<PiRoamPrincipal>): Promise<string> => {
+				// Hunk runs as the server's own user and can read the whole repository: Read of a folder isn't enough.
+				const reach = await placeReachNow(things, { workspace: session, machine }, caller, ctx);
+				if (reach.kind !== "use")
+					throw forbidden("hunk: the caller may not use the machine", { message: messages.message("needsUse") });
+				// The process, its daemon and the page's frame are all on the server's machine.
+				const device = await ctx.get(OneThing, { kind: ThisDevice.name });
+				const here = device.thing.value === machine;
+				device.release();
+				if (!here)
+					throw invalid("args", `hunk: ${machine} is not this device`, {
+						message: messages.message("otherMachine"),
+					});
+				const on = await reachMachine(things, keep.value, session, machine, ctx);
+				const found = on === undefined ? undefined : await placedFolder(on.env, folder, ctx);
+				if (!found?.ok)
+					throw invalid("args", `hunk: ${folder} can't be opened`, {
+						message: messages.message("noFolder", folder),
+					});
+				return found.value;
+			};
 			return {
-				open: async ({ at: { machine, folder }, target, restart }, ctx: Ctx<PiRoamPrincipal>) => {
-					// Hunk runs as the server's own user and can read the whole repository: Read of a folder isn't enough.
-					const reach = await placeReachNow(things, { workspace: session, machine }, caller, ctx);
-					if (reach.kind !== "use")
-						throw forbidden("hunk: the caller may not use the machine", {
-							message: messages.message("needsUse"),
-						});
-					// The process, its daemon and the page's frame are all on the server's machine.
-					const device = await ctx.get(OneThing, { kind: ThisDevice.name });
-					const here = device.thing.value === machine;
-					device.release();
-					if (!here)
-						throw invalid("args", `hunk: ${machine} is not this device`, {
-							message: messages.message("otherMachine"),
-						});
-					const on = await reachMachine(things, keep.value, session, machine, ctx);
-					const placed = on === undefined ? undefined : await placedFolder(on.env, folder, ctx);
-					if (!placed?.ok)
-						throw invalid("args", `hunk: ${folder} can't be opened`, {
-							message: messages.message("noFolder", folder),
-						});
-					return processes.open(
+				open: async ({ at, target, restart }, ctx: Ctx<PiRoamPrincipal>) =>
+					processes.open(
 						{
-							folder: placed.value,
+							folder: await placed(at, ctx),
 							...(target === undefined ? {} : { target }),
 							...(restart ? { restart } : {}),
 						},
 						ctx,
+					),
+				send: async ({ at, target, requestId }, ctx: Ctx<PiRoamPrincipal>) => {
+					const review = { folder: await placed(at, ctx), ...(target === undefined ? {} : { target }) };
+					const unsent = await processes.unsent(review, ctx);
+					if (unsent === null || unsent.notes.length === 0) return { sent: 0 };
+					const { notes, address } = unsent;
+					const showing = targetName(reviewOf(review).target) ?? "";
+					await sendNotes(
+						{
+							host: runtime.value.host,
+							session,
+							data: { folder: review.folder, showing, notes },
+							address,
+							requestId,
+						},
+						ctx,
 					);
+					await processes.markSent({ ...review, notes }, ctx);
+					return { sent: notes.length };
 				},
 			};
 		},

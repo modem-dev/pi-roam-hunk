@@ -25,7 +25,8 @@ const PROMPT =
 	"People here read diffs and files in Hunk, a review pane beside the conversation. When someone asks to see a diff, a " +
 	`commit, a branch or a file, or when you finish a change they should look at, open it with \`tools.${SHOW_TOOL}\` in a ` +
 	"script instead of pasting it into your answer. Uncommitted changes vanish from the pane once committed: then show " +
-	"the commit or the range.";
+	"the commit or the range. People write notes on lines there and send them to you as `hunk-notes`: act on each, and " +
+	"answer it in its thread with the command they come with, so the answer stands beside the code.";
 
 /** `hunk__show`: the Hunk pane, opened at a target for everyone viewing the session. */
 function showTool() {

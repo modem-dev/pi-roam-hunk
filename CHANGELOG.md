@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.2.0]
+
+### Added
+
+- **Send notes** in the Hunk pane sends the notes you wrote there to the session's agent, which can answer in their
+  threads.
+
+### Changed
+
+- The README has screenshots and says how to install from npm.
+
 ## [0.1.0]
 
 ### Added

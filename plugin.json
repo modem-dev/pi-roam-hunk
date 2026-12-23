@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "modem.hunk",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"title": "Hunk",
 	"description": "Diffs and files in Hunk, in a pane beside the conversation.",
 	"icon": "code",
