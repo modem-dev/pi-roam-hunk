@@ -6,9 +6,11 @@ It is Hunk's own review page, live: the diff follows file changes, you write not
 
 ## Install
 
-**Hunk has not released what this plugin needs yet.** It needs a Hunk newer than 0.26.0: one that can be embedded
-(`HUNK_REVIEW_FRAME_ORIGINS`) and has `hunk open --web`. Until that release, build Hunk from its `main` branch and name
-the build in the [settings](#settings).
+**You need the Hunk beta, 0.27.0-beta.0 or newer.** The stable release, 0.26.0, can't be shown inside Pi:
+
+```sh
+npm install -g hunkdiff@0.27.0-beta.0     # or, over an npm or install-script Hunk: hunk update 0.27.0-beta.0
+```
 
 You also need Pi Roam 1.10 or newer. Then:
 
