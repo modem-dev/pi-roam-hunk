@@ -228,6 +228,7 @@ async function openedPane(
 	page = opened;
 	assert.deepEqual(await failures(opened), [], "every plugin loads");
 	assert.deepEqual(opened.server.errors, []);
+	await framingAllowed(opened.origin);
 	await opened.open(path);
 	return opened;
 }
@@ -259,6 +260,18 @@ function reviews(folder: string): number {
 /** The frame's address. */
 function source(browser: Browser): Promise<string> {
 	return browser.evaluate(`document.querySelector("[data-hunk-frame]").src`);
+}
+
+/**
+ * Waits until the Pi's page may frame Hunk's port. The settings are followed, so a page loaded right after they are
+ * written can still carry the default port's policy, and its frame then stays blocked until a reload.
+ */
+async function framingAllowed(origin: string): Promise<void> {
+	for (;;) {
+		const policy = (await fetch(origin)).headers.get("content-security-policy") ?? "";
+		if (policy.includes(`http://127.0.0.1:${port}`)) return;
+		await new Promise((resolve) => setTimeout(resolve, 50));
+	}
 }
 
 /** Waits until Hunk's page in the frame shows `text` (its diffs are in shadow roots); the test's timeout bounds it. */

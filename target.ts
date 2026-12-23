@@ -41,15 +41,23 @@ export function parseTarget(text: string | undefined): ReviewTarget | undefined 
 	return { kind: "file", path: file[2]!, ...(file[1] === undefined ? {} : { line: Number(file[1]) }) };
 }
 
-/** What a tab and a tool card call `target`; `undefined` for the working tree's changes. */
+/** A whole commit hash (SHA-1 or SHA-256), alone or inside a range or with a suffix such as `~1`. */
+const WHOLE_HASH = /(?<![0-9a-z])(?:[0-9a-f]{64}|[0-9a-f]{40})(?![0-9a-z])/gi;
+
+/** `revisions` with each whole hash as its first seven characters, as Hunk's own title has it. */
+function shortened(revisions: string): string {
+	return revisions.replace(WHOLE_HASH, (hash) => hash.slice(0, 7));
+}
+
+/** What the pane and a tool card call `target`, hashes short; `undefined` for the working tree's changes. */
 export function targetName(target: ReviewTarget): string | undefined {
 	switch (target.kind) {
 		case "changes":
 			return undefined;
 		case "commit":
-			return target.commit;
+			return shortened(target.commit);
 		case "range":
-			return target.range;
+			return shortened(target.range);
 		case "file":
 			return target.path;
 	}
