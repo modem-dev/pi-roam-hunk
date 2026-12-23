@@ -4,6 +4,8 @@ Shows diffs and files in [Hunk](https://hunk.dev), beside the conversation, in P
 
 It is Hunk's own review page, live: the diff follows file changes, you write notes on lines, and agents add theirs.
 
+![A Pi Roam session: the chat, and beside it Hunk with the diff the agent opened and its note on one line](https://raw.githubusercontent.com/modem-dev/pi-roam-hunk/main/docs/diff.png)
+
 ## Install
 
 **You need the Hunk beta, 0.27.0-beta.0 or newer.** The stable release, 0.26.0, can't be shown inside Pi:
@@ -15,11 +17,10 @@ npm install -g hunkdiff@0.27.0-beta.0     # or, over an npm or install-script Hu
 You also need Pi Roam 1.10 or newer. Then:
 
 ```sh
-pi-roam plugin install git:github.com/modem-dev/pi-roam-hunk
+pi-roam plugin install npm:pi-roam-hunk
 ```
 
-Or in Pi Roam: **Plugins → Add plugin**, then `git:github.com/modem-dev/pi-roam-hunk`. Reload the page once after
-installing. The plugin is not on npm yet.
+Or in Pi Roam: **Plugins → Add plugin**, then `npm:pi-roam-hunk`. Reload the page once after installing.
 
 ## Use
 
@@ -29,6 +30,8 @@ installing. The plugin is not on npm yet.
   review restarts it.
 - **Files**: a source file opened from the Files pane or a file link shows in Hunk. Press **Hunk** below the file to pick
   the built-in viewer instead. Markdown, HTML, SVG and CSV files keep the viewers that draw them.
+
+![Hunk beside the chat with one whole file, opened by the agent](https://raw.githubusercontent.com/modem-dev/pi-roam-hunk/main/docs/file.png)
 
 Agents reach the same review with Hunk's own commands, on the plugin's port:
 
