@@ -237,6 +237,15 @@ describe("a Hunk that can't show", () => {
 			await program("hunk", `[ "$1" = daemon ] && exit 1\necho "https://evil.example/review/"\nexec sleep 60`),
 		);
 		assert.equal(elsewhere.problem, "failed");
+		const silent = await failure(await program("hunk", "exit 3"));
+		assert.equal(silent.message, "it ended with code 3");
+	});
+
+	it("leaves nothing behind when it ends at once, however often", async () => {
+		// A keeper still forking its helpers then: with a signal they can lose, about one in ten stayed on Linux.
+		const command = await program("hunk", "exit 1");
+		await Promise.all(Array.from({ length: 60 }, () => failure(command)));
+		assert.deepEqual(await left(), []);
 	});
 });
 

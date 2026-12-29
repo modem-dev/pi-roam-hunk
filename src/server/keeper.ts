@@ -28,7 +28,8 @@ const POLL_MS = 25;
  * The keeper: `$1` the review's folder, `$2` a tick's seconds, `$3` the ticks nobody may use it, then Hunk's command.
  * It ticks instead of comparing times, since a device that slept a weekend has not left its reviews unused. `kill 0`
  * is its own process group: Hunk (npm's is two processes) and the keeper's helpers, never the daemon, which has its own.
- * A folder somebody removed (a deleted Pi's) ends the review too. Hunk's warnings are read at its start alone, so each
+ * It ends that group with KILL: a shell that was only just forked can lose a TERM, and would stay for good. Its own exit
+ * code goes with it, so Hunk's is written down. A folder somebody removed (a deleted Pi's) ends the review too. Hunk's warnings are read at its start alone, so each
  * tick empties them.
  */
 const KEEPER = `
@@ -62,10 +63,8 @@ while kill -0 "$hunk" 2>/dev/null; do
 	wait "$hunk"
 	code=$?
 done
-trap '' TERM
-[ -s "$dir/address" ] && rm -rf "$dir"
-kill -TERM 0
-exit "$code"
+if [ -s "$dir/address" ]; then rm -rf "$dir"; else echo "$code" >"$dir/code"; fi
+kill -KILL 0
 `;
 
 /** What a review is started with. */
@@ -111,18 +110,18 @@ export async function keep(folder: string, start: Start, startMs: number, signal
 		closeSync(errors);
 	}
 	child.unref();
-	const ended = new Promise<number | null>((resolve, reject) => {
+	const ended = new Promise<"ended">((resolve, reject) => {
 		child.once("error", reject);
-		child.once("exit", resolve);
+		child.once("exit", () => resolve("ended"));
 	});
 	const said = async () => (await readFile(join(folder, "errors"), "utf8").catch(() => "")).trim();
 	const left = AbortSignal.any([signal, AbortSignal.timeout(startMs)]);
 	try {
 		for (;;) {
-			const code = await Promise.race([ended, delay(POLL_MS, "running" as const)]);
+			const now = await Promise.race([ended, delay(POLL_MS, "running" as const)]);
 			const line = await firstLine(folder);
 			if (line !== undefined) return line;
-			if (code !== "running") throw new EndedEarly((await said()).slice(0, SAID_MAX), code);
+			if (now === "ended") throw new EndedEarly((await said()).slice(0, SAID_MAX), await exitCode(folder));
 			if (left.aborted) {
 				// Before there is a pipe: its own child, not waited for yet, so the pid is still its.
 				if (!(await tell(folder, "stop\n"))) child.kill("SIGTERM");
@@ -133,6 +132,12 @@ export async function keep(folder: string, start: Start, startMs: number, signal
 		await rm(folder, { recursive: true, force: true });
 		throw error;
 	}
+}
+
+/** The code Hunk in `folder` ended with; `null` when its keeper was killed before it could say. */
+async function exitCode(folder: string): Promise<number | null> {
+	const written = (await readFile(join(folder, "code"), "utf8").catch(() => "")).trim();
+	return written === "" ? null : Number(written);
 }
 
 /** The most of Hunk's error output shown. */
