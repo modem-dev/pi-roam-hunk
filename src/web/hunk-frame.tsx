@@ -68,8 +68,9 @@ export function HunkFrame({ url, onLoad }: { readonly url: string; readonly onLo
 			data-hunk-frame=""
 			onLoad={onLoad}
 			referrerPolicy="no-referrer"
-			// Its own origin for its storage and its daemon; no way to move the Pi's page or open windows.
-			sandbox="allow-scripts allow-same-origin"
+			// Its own origin for its storage and its daemon, and its forms, since Save under a note submits one; no way to
+			// move the Pi's page or open windows.
+			sandbox="allow-forms allow-scripts allow-same-origin"
 			src={url}
 			title={t("title")}
 		/>

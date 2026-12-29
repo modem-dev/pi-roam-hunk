@@ -287,6 +287,23 @@ for (const [showing, view, options] of [
 		await browser.screenshot(join(SHOTS, `hunk-answer${options.length}.png`));
 	});
 
+it("saves a note with the mouse", { skip: SKIP }, async () => {
+	page = await openedPane(await madeRepository());
+	const { browser } = page;
+	await shows(browser, "answer = 42");
+	await startNote(browser, "By mouse");
+	const save = `[...document.querySelectorAll("button")].find((e) => e.textContent.trim() === "Save")`;
+	const button = await inFrame<{ x: number; y: number }>(browser, `${save}.getBoundingClientRect().toJSON()`);
+	const frame = await browser.box("[data-hunk-frame]");
+	const at = { x: frame.x + button!.x + 10, y: frame.y + button!.y + 10, button: "left", buttons: 1, clickCount: 1 };
+	for (const type of ["mousePressed", "mouseReleased"])
+		await browser.call("Input.dispatchMouseEvent", { ...at, type });
+	// The text is on the page while it is written too: saved is when the form is gone.
+	while ((await inFrame(browser, `${save} === undefined`)) !== true)
+		await new Promise((resolve) => setTimeout(resolve, 100));
+	await shows(browser, "By mouse");
+});
+
 it("says why a folder in no repository has no review", { skip: SKIP }, async () => {
 	const folder = await mkdtemp(join(scratch, "plain-"));
 	page = await openedPane(folder);
@@ -339,6 +356,14 @@ async function press(browser: Browser, key: string, code: string, virtual: numbe
 
 /** Writes note `text` as a person does: in Hunk's own page, on the selected line. */
 async function writeNote(browser: Browser, text: string): Promise<void> {
+	await startNote(browser, text);
+	await press(browser, "Enter", "Enter", 13, SAVE_WITH);
+	// A field's text is no text of the page: once it shows, the note is saved.
+	await shows(browser, text);
+}
+
+/** Opens a note on the selected line and types `text`, not saved yet. */
+async function startNote(browser: Browser, text: string): Promise<void> {
 	const { x, y, height } = await browser.box("[data-hunk-frame]");
 	const mouse = { x: x + 200, y: y + height - 60, button: "left", buttons: 1, clickCount: 1 };
 	for (const type of ["mousePressed", "mouseReleased"])
@@ -346,9 +371,6 @@ async function writeNote(browser: Browser, text: string): Promise<void> {
 	await press(browser, "c", "KeyC", 67);
 	await showsField(browser);
 	await browser.call("Input.insertText", { text });
-	await press(browser, "Enter", "Enter", 13, SAVE_WITH);
-	// A field's text is no text of the page: once it shows, the note is saved.
-	await shows(browser, text);
 }
 
 /** Waits until Hunk's page has a note's text field with the focus. */

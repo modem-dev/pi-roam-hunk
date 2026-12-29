@@ -17,6 +17,10 @@
 - A Pi that comes back on another port, or an updated Hunk, no longer needs `hunk daemon restart` by hand.
 - Two Pis on one Hunk port are told to use a port each.
 
+### Fixed
+
+- **Save** under a note works with the mouse. Only Cmd+Enter or Ctrl+Enter saved before.
+
 ## [0.2.1]
 
 ### Fixed
