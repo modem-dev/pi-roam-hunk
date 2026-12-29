@@ -6,6 +6,10 @@
 
 - The agent's answers to your notes show in their threads. Hunk hides agents' notes unless told, and the plugin didn't.
 
+### Changed
+
+- The README installs from GitHub, which works in the Mac app too.
+
 ## [0.2.0]
 
 ### Added

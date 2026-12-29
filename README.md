@@ -17,10 +17,13 @@ npm install -g hunkdiff     # or, if you have Hunk already: hunk update
 You also need Pi Roam 1.10 or newer. Then:
 
 ```sh
-pi-roam plugin install npm:pi-roam-hunk
+pi-roam plugin install git:github.com/modem-dev/pi-roam-hunk
 ```
 
-Or in Pi Roam: **Plugins → Add plugin**, then `npm:pi-roam-hunk`. Reload the page once after installing or updating.
+Or in Pi Roam: **Plugins → Add plugin**, then `git:github.com/modem-dev/pi-roam-hunk`. Reload the page once after
+installing or updating.
+
+It is on npm too, as `npm:pi-roam-hunk`. The Mac app can't install from npm yet: it says "npm isn't available to this Pi".
 
 ## Use
 
