@@ -1,16 +1,16 @@
 // The Hunk pane in a real Pi and a real browser, on a real Hunk: the working tree's diff shows in the frame, an edit
-// shows by itself, an agent's note shows, Restart gives a new review, a folder in no repository says so, and the
-// server's stop ends the processes. Needs HUNK_BIN (a build with HUNK_REVIEW_FRAME_ORIGINS), PI_ROAM_BROWSER_TESTS=1
-// and CHROMIUM_BIN.
+// shows by itself, an agent's note shows, Restart gives a new review, a folder in no repository says so, and people's
+// notes are there after the plugin's reload, the server's restart and Hunk's update. Needs HUNK_BIN (a build with
+// HUNK_REVIEW_FRAME_ORIGINS), PI_ROAM_BROWSER_TESTS=1 and CHROMIUM_BIN.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, sessionOf } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE, sessionOf } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { makeWorkspace, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
@@ -27,6 +27,7 @@ import {
 	TEST_MODEL_PROVIDER,
 	testModelProvider,
 } from "@earendil-works/pi-roam/v1/testing";
+import { endReviews } from "./end-reviews.ts";
 import { packedPlugin } from "./packed.ts";
 
 const HUNK = process.env.HUNK_BIN;
@@ -35,6 +36,10 @@ const SKIP = BROWSER_SKIP || (HUNK === undefined ? "no HUNK_BIN" : false);
 let scratch: string;
 let port: number;
 let page: OpenedPage | undefined;
+/** The server after a restart of `page`'s. */
+let restarted: OpenedPage["server"] | undefined;
+/** The path `page` was opened at. */
+let shown: string;
 
 beforeEach(async () => {
 	scratch = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-hunk-")));
@@ -42,12 +47,20 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+	delete process.env[HUNK_BUILD];
+	if (page !== undefined) {
+		// Stopped first: a page still open would ask for its review again.
+		await (restarted ?? page.server).stop(context);
+		await endReviews(join(page.server.dataDir, "modem.hunk.reviews"));
+	}
 	await page?.close(context);
+	await restarted?.close(context);
 	page = undefined;
+	restarted = undefined;
 	await rm(scratch, { recursive: true, force: true });
 });
 
-it("shows the working tree, follows edits and notes, and ends with the server", { skip: SKIP }, async () => {
+it("shows the working tree, follows edits and notes, and restarts", { skip: SKIP }, async () => {
 	const repository = await madeRepository();
 	page = await openedPane(repository);
 	const { browser } = page;
@@ -86,9 +99,75 @@ it("shows the working tree, follows edits and notes, and ends with the server", 
 
 	assert.deepEqual(browser.errors, []);
 	assert.deepEqual(page.server.errors, []);
-	await page.close(context);
-	page = undefined;
-	assert.equal(reviews(repository), 0, "the server's stop ends the review");
+});
+
+it("keeps people's notes, sent and not, when the plugin reloads and the server restarts", { skip: SKIP }, async () => {
+	const repository = await madeRepository();
+	page = await openedPane(repository, "modem.hunk.review", ["Noted.", "Noted too."]);
+	const { browser } = page;
+	const waits = (count: number) => browser.wait(`document.querySelector("[data-hunk-send='${count}']") !== null`);
+	await shows(browser, "answer = 42");
+	const review = await source(browser);
+	await writeNote(browser, "Sent before");
+	await waits(1);
+	await browser.click("[data-hunk-send]");
+	await browser.wait(`document.querySelector("[data-hunk-sent='1']") !== null`);
+	await writeNote(browser, "Not sent yet");
+	await waits(1);
+
+	await reloaded(page);
+	await shows(browser, "Sent before");
+	await shows(browser, "Not sent yet");
+	await waits(1);
+	assert.equal(await source(browser), review);
+	assert.deepEqual(page.server.errors, []);
+
+	// On another port, as a Pi whose port was taken: Hunk's daemon must let that one frame the page now.
+	const before = page.origin;
+	await restart(page);
+	assert.notEqual(`http://127.0.0.1:${restarted!.port}`, before);
+	await shows(browser, "Sent before");
+	await shows(browser, "Not sent yet");
+	await waits(1);
+	assert.equal(await source(browser), review);
+	await browser.screenshot(join(SHOTS, "hunk-after-restart.png"));
+	await browser.click("[data-hunk-send]");
+	await browser.wait(
+		`[...document.querySelectorAll("[data-hunk-sent='1']")].some((e) => e.textContent.includes("Not sent yet"))`,
+	);
+	await browser.wait(`document.querySelector("[data-hunk-send]") === null`);
+	await writeNote(browser, "After the restart");
+	await waits(1);
+	assert.equal(reviews(repository), 1);
+	assert.deepEqual(restarted!.errors, []);
+});
+
+it("shows notes from before Hunk's update, until a person restarts the review", { skip: SKIP }, async () => {
+	const repository = await madeRepository();
+	page = await openedPane(repository);
+	const { browser, origin } = page;
+	const says = (text: string) => browser.wait(`document.body.textContent.includes(${JSON.stringify(text)})`);
+	await shows(browser, "answer = 42");
+	await writeNote(browser, "Written before");
+	process.env[HUNK_BUILD] = "9999";
+	await reloaded(page);
+	await shows(browser, "Written before");
+	await says("runs on the Hunk from before its update");
+	await browser.screenshot(join(SHOTS, "hunk-updated-notes.png"));
+
+	await browser.open(
+		`${origin}${shown.replace("~side/modem.hunk.review", `$&/${encodeURIComponent("commit:HEAD")}`)}`,
+	);
+	await says("Hunk was updated");
+	await browser.screenshot(join(SHOTS, "hunk-updated.png"));
+	await browser.click("[data-hunk-restart]");
+	await shows(browser, "answer = 41");
+	await browser.click("[data-hunk-changes]");
+	await shows(browser, "answer = 42");
+	assert.ok(!(await frameText(browser)).includes("Written before"), "a new review");
+	await writeNote(browser, "Written after");
+	await browser.wait(`document.querySelector("[data-hunk-send='1']") !== null`);
+	assert.deepEqual(page.server.errors, []);
 });
 
 it("shows a commit and a range, and goes back to the changes", { skip: SKIP }, async () => {
@@ -208,12 +287,55 @@ for (const [showing, view, options] of [
 		await browser.screenshot(join(SHOTS, `hunk-answer${options.length}.png`));
 	});
 
+it("saves a note with the mouse", { skip: SKIP }, async () => {
+	page = await openedPane(await madeRepository());
+	const { browser } = page;
+	await shows(browser, "answer = 42");
+	await startNote(browser, "By mouse");
+	const save = `[...document.querySelectorAll("button")].find((e) => e.textContent.trim() === "Save")`;
+	const button = await inFrame<{ x: number; y: number }>(browser, `${save}.getBoundingClientRect().toJSON()`);
+	const frame = await browser.box("[data-hunk-frame]");
+	const at = { x: frame.x + button!.x + 10, y: frame.y + button!.y + 10, button: "left", buttons: 1, clickCount: 1 };
+	for (const type of ["mousePressed", "mouseReleased"])
+		await browser.call("Input.dispatchMouseEvent", { ...at, type });
+	// The text is on the page while it is written too: saved is when the form is gone.
+	while ((await inFrame(browser, `${save} === undefined`)) !== true)
+		await new Promise((resolve) => setTimeout(resolve, 100));
+	await shows(browser, "By mouse");
+});
+
 it("says why a folder in no repository has no review", { skip: SKIP }, async () => {
 	const folder = await mkdtemp(join(scratch, "plain-"));
 	page = await openedPane(folder);
 	await page.browser.wait(`document.querySelector("[data-hunk-try-again]") !== null`);
 	assert.match(await page.browser.text("body"), /must be run inside a Git repository/);
 });
+
+/** Hunk's own way for its tests to be another build: what a daemon and the commands compare. */
+const HUNK_BUILD = "HUNK_INTERNAL_SESSION_DAEMON_VERSION";
+
+/** Applies the plugin again, changed, as an update does, and waits until the page shows its new code. */
+async function reloaded({ server, browser }: OpenedPage): Promise<void> {
+	await browser.evaluate(`document.querySelector("[data-hunk-frame]").dataset.before = ""`);
+	for (const file of ["server.ts", "web.tsx"])
+		await appendFile(join(scratch, "package/src", file), `\nconsole.debug("${file}, again");\n`);
+	while (!server.plugins.value.dirty) await new Promise((resolve) => setTimeout(resolve, 50));
+	await server.apply(context);
+	await browser.wait(
+		`document.querySelector("[data-hunk-frame]") !== null && !("before" in document.querySelector("[data-hunk-frame]").dataset)`,
+	);
+}
+
+/** Restarts the server of `page` on its data and opens the same place there, signed in as before. */
+async function restart({ server, browser }: OpenedPage): Promise<void> {
+	const token = await browser.evaluate<string>(`localStorage.getItem(${JSON.stringify(SIGN_IN_STORAGE)})`);
+	restarted = await server.restart(context);
+	const origin = `http://127.0.0.1:${restarted.port}`;
+	await framingAllowed(origin);
+	await browser.open(`${origin}/_pi-roam/signed-in`);
+	await browser.evaluate(`localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(token)})`);
+	await browser.open(`${origin}${shown}`);
+}
 
 /** The DevTools' bit of the key that saves a note with Enter: Cmd on a Mac, else Ctrl. */
 const SAVE_WITH = process.platform === "darwin" ? 4 : 2;
@@ -234,6 +356,14 @@ async function press(browser: Browser, key: string, code: string, virtual: numbe
 
 /** Writes note `text` as a person does: in Hunk's own page, on the selected line. */
 async function writeNote(browser: Browser, text: string): Promise<void> {
+	await startNote(browser, text);
+	await press(browser, "Enter", "Enter", 13, SAVE_WITH);
+	// A field's text is no text of the page: once it shows, the note is saved.
+	await shows(browser, text);
+}
+
+/** Opens a note on the selected line and types `text`, not saved yet. */
+async function startNote(browser: Browser, text: string): Promise<void> {
 	const { x, y, height } = await browser.box("[data-hunk-frame]");
 	const mouse = { x: x + 200, y: y + height - 60, button: "left", buttons: 1, clickCount: 1 };
 	for (const type of ["mousePressed", "mouseReleased"])
@@ -241,9 +371,6 @@ async function writeNote(browser: Browser, text: string): Promise<void> {
 	await press(browser, "c", "KeyC", 67);
 	await showsField(browser);
 	await browser.call("Input.insertText", { text });
-	await press(browser, "Enter", "Enter", 13, SAVE_WITH);
-	// A field's text is no text of the page: once it shows, the note is saved.
-	await shows(browser, text);
 }
 
 /** Waits until Hunk's page has a note's text field with the focus. */
@@ -318,6 +445,7 @@ async function openedPane(
 	assert.deepEqual(await failures(opened), [], "every plugin loads");
 	assert.deepEqual(opened.server.errors, []);
 	await framingAllowed(opened.origin);
+	shown = path;
 	await opened.open(path);
 	return opened;
 }
