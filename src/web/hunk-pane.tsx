@@ -59,7 +59,7 @@ function Review(props: {
 	const { t } = useMessages(messages);
 	const hold = useHeld(HunkReview, { session }, NOTHING);
 	const review = hold.kind === "ready" ? hold.held.plain : undefined;
-	const { answer, restart } = useHunkPage(review !== undefined, target ?? "", (again, ctx) =>
+	const { answer, restart, retry } = useHunkPage(review !== undefined, target ?? "", (again, ctx) =>
 		review!.open({ at: location, ...(target === undefined ? {} : { target }), restart: again }, ctx),
 	);
 	if (hold.kind === "unavailable") return <NotAvailable />;
@@ -76,8 +76,11 @@ function Review(props: {
 			<div className={styles.failed}>
 				<ErrorLine text={answer.error} />
 				<div className={styles.bar}>
-					<Button data-hunk-try-again="" hierarchy="secondary" onClick={restart}>
+					<Button data-hunk-try-again="" hierarchy="secondary" onClick={retry}>
 						{t("tryAgain")}
+					</Button>
+					<Button data-hunk-restart="" hierarchy="tertiary" onClick={restart}>
+						{t("restart")}
 					</Button>
 					{back}
 				</div>

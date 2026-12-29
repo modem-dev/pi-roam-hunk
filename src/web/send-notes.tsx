@@ -31,15 +31,18 @@ export function SendNotes({
 	const sending = useAction();
 	const [count, setCount] = useState(0);
 	const [sent, setSent] = useState(0);
+	const [unread, setUnread] = useState<string>();
 	const asked = useRef(false);
 	// One at a time: a slow answer is not asked for again meanwhile. A failed one leaves the count as it was, since the
-	// next may do better and Send says what is wrong.
+	// next may do better. Why it failed shows only without a count: with one, there is Send, which says it when pressed.
 	const ask = useEffectEvent(async (signal: AbortSignal) => {
 		if (asked.current) return;
 		asked.current = true;
 		const result = await asking.overlap((ctx) => waiting(withAbortSignal(signal, ctx)));
 		asked.current = false;
-		if (!signal.aborted && result.kind === "done") setCount(result.value.count);
+		if (signal.aborted) return;
+		if (result.kind === "done") setCount(result.value.count);
+		setUnread(result.kind === "failed" ? result.error : undefined);
 	});
 	useEffect(() => {
 		const left = new AbortController();
@@ -71,7 +74,7 @@ export function SendNotes({
 	};
 	return (
 		<>
-			<ErrorLine text={sending.error} />
+			<ErrorLine text={sending.error ?? (count === 0 ? unread : undefined)} />
 			<Text aria-live="polite" className={styles.said}>
 				{sent > 0 && count === 0 ? t("sentNotes", sent) : ""}
 			</Text>

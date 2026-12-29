@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, dirname } from "node:path";
+import { basename, dirname, join } from "node:path";
 import {
 	allow,
 	arr,
@@ -42,13 +42,14 @@ import { MachineConnections, reachMachine } from "@earendil-works/pi-roam/v1/ser
 import { placeReachNow } from "@earendil-works/pi-roam/v1/server/files";
 import { hunkPlugin } from "./plugin.ts";
 import { HunkStartError, Hunks } from "./server/hunks.ts";
+import { OlderReviewError } from "./server/notes.ts";
 import { sendNotes } from "./server/send-notes.ts";
 import { DEFAULTS, HunkFile, type HunkSettings, hunkOrigin, SETTINGS_REPORTER, settingsOf } from "./server/settings.ts";
 import { messages } from "./shared/messages.ts";
 import { HunkFiles, HunkNote, HunkReview } from "./shared/own.ts";
 import { formatTarget, parseTarget, targetName } from "./shared/target.ts";
 
-/** The running reviews, one object for the plugin's life: its end stops them. */
+/** The running reviews, one object for the plugin's life; they run on after it, for the next one. */
 const HunkProcesses = hunkPlugin.local("processes", {
 	version: 1,
 	params: {},
@@ -73,14 +74,16 @@ export default defineFacet((host) => {
 		const file = configFile(self, HunkFile);
 		const state = self.follow(file.attach);
 		const settings = self.derive([state], ([now]) => settingsOf(now));
-		const hunks = new Hunks(DEFAULTS, homedir());
+		// Not the Pi's store: a backup carries that elsewhere, and a review's address holds its access key.
+		const hunks = new Hunks(DEFAULTS, homedir(), join(runtime.value.dataDir, hunkPlugin.id("reviews")));
 		const http = self.writable(framingOf(DEFAULTS));
 		self.contribute(Http, http);
 		self.on(state, ({ value }) => {
 			file.report({ generation: value.generation, reporter: SETTINGS_REPORTER, entries: [] });
 			const now = settingsOf(value);
 			http.set(framingOf(now));
-			void hunks.use(now);
+			// What went wrong is said at the next open, which asks for it again.
+			hunks.use(now).catch(() => {});
 		});
 		self.open(
 			async () => hunks,
@@ -91,12 +94,14 @@ export default defineFacet((host) => {
 				try {
 					return (await hunks.unsent(reviewOf(review))) ?? null;
 				} catch (error) {
+					if (error instanceof OlderReviewError)
+						throw invalid("args", `hunk: ${error.message}`, { message: messages.message("older") });
 					const why = error instanceof Error ? error.message : String(error);
 					throw invalid("args", `hunk: ${why}`, { message: messages.message("notesFailed", why) });
 				}
 			},
 			markSent: async ({ notes, ...review }) => {
-				hunks.markSent(reviewOf(review), notes);
+				await hunks.markSent(reviewOf(review), notes);
 				return null;
 			},
 			open: async ({ restart, ...named }) => {
@@ -105,9 +110,8 @@ export default defineFacet((host) => {
 				if (at === undefined)
 					throw invalid("args", "hunk: the server isn't listening", { message: messages.message("notListening") });
 				await hunks.use(settings.value);
-				if (restart) await hunks.stop(review);
 				try {
-					return { url: await hunks.open(review, framersOf(at.port)) };
+					return { url: await hunks.open(review, framersOf(at.port), restart) };
 				} catch (error) {
 					throw refusalOf(error, settings.value);
 				}
@@ -277,7 +281,9 @@ function refusalOf(error: unknown, { command, port }: HunkSettings): unknown {
 	const words = {
 		missing: messages.message(command === DEFAULTS.command ? "notInstalled" : "notFound", command),
 		outdated: messages.message("outdated"),
-		refuses: messages.message("refuses", port),
+		refuses: messages.message("refuses"),
+		shared: messages.message("shared", port),
+		updated: messages.message("updated"),
 		failed: messages.message("failed", error.message),
 	};
 	return invalid("args", `hunk: ${error.message}`, { message: words[error.problem] });

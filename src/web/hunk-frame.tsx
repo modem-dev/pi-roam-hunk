@@ -15,16 +15,17 @@ export type Answer =
 	| undefined;
 
 /**
- * The page `open` answers, asked for once `ready` and again as `key` changes (another place in the same review), and a
- * function that restarts the review.
+ * The page `open` answers, asked for once `ready` and again as `key` changes (another place in the same review), and
+ * functions that restart the review, its notes gone, and that only ask again: a review may run on behind a failure.
  */
 export function useHunkPage(
 	ready: boolean,
 	key: string,
 	open: (restart: boolean, ctx: Context) => Promise<{ readonly url: string }>,
-): { readonly answer: Answer; readonly restart: () => void } {
+): { readonly answer: Answer; readonly restart: () => void; readonly retry: () => void } {
 	const action = useAction();
 	const [restarts, setRestarts] = useState(0);
+	const [retries, setRetries] = useState(0);
 	const [answer, setAnswer] = useState<Answer>();
 	const ask = useEffectEvent((restart: boolean, signal: AbortSignal) =>
 		action.overlap((ctx) => open(restart, withAbortSignal(signal, ctx))),
@@ -43,12 +44,16 @@ export function useHunkPage(
 			else if (result.kind === "failed") setAnswer({ kind: "failed", error: result.error });
 		});
 		return () => left.abort();
-	}, [ready, restarts, key, asked]);
+	}, [ready, restarts, retries, key, asked]);
 	return {
 		answer,
 		restart: () => {
 			setAnswer(undefined);
 			setRestarts((count) => count + 1);
+		},
+		retry: () => {
+			setAnswer(undefined);
+			setRetries((count) => count + 1);
 		},
 	};
 }

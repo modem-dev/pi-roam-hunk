@@ -39,8 +39,12 @@ export const messages = hunkPlugin.messages({
 			'Hunk isn\'t installed on this device. Install it from hunk.dev, then try again. If it is installed, give its path as "command" in modem.hunk.json.',
 		notFound: (command: string) => `There is no program at ${command}. Check "command" in modem.hunk.json.`,
 		outdated: `This Hunk is too old to show here: it needs ${NEEDED_HUNK} or newer. Run hunk update, then try again.`,
-		refuses: (port: number) =>
-			`Hunk doesn't let Pi show its page: it needs ${NEEDED_HUNK} or newer. Run hunk update, then try again. If yours is that new, run HUNK_MCP_PORT=${port} hunk daemon restart first.`,
+		refuses: `Hunk doesn't let Pi show its page: it needs ${NEEDED_HUNK} or newer. Run hunk update, then try again.`,
+		shared: (port: number) =>
+			`Another Pi or program shows its Hunk reviews on port ${port}. Give this Pi a port of its own as "port" in modem.hunk.json.`,
+		updated:
+			"Hunk was updated, and reviews of the version before still run. Restart review ends them all, with their notes, and starts the new Hunk.",
+		older: "This review runs on the Hunk from before its update, so its notes can't be sent. Press Copy notes in it and paste them in the chat, then restart the review.",
 		failed: (why: string) => `Hunk couldn't start the review: ${why}`,
 	},
 });
