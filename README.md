@@ -23,7 +23,8 @@ pi-roam plugin install git:github.com/modem-dev/pi-roam-hunk
 Or in Pi Roam: **Plugins → Add plugin**, then `git:github.com/modem-dev/pi-roam-hunk`. Reload the page once after
 installing or updating.
 
-It is on npm too, as `npm:pi-roam-hunk`. The Mac app can't install from npm yet: it says "npm isn't available to this Pi".
+It is on npm too, as `npm:pi-roam-hunk`, but Pi Roam needs an npm of its own for that, and its Mac app comes without one: it
+says "npm isn't available to this Pi". The GitHub address needs none.
 
 ## Use
 

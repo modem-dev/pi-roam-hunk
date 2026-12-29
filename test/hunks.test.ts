@@ -46,7 +46,7 @@ afterEach(async () => {
 	for (const each of made) await each.close();
 	await endReviews(reviews());
 	page.close();
-	assert.deepEqual(running(), [], "nothing runs on");
+	assert.deepEqual(await left(), [], "nothing runs on");
 	await rm(home, { recursive: true, force: true });
 });
 
@@ -73,6 +73,13 @@ function running(): readonly string[] {
 	return execFileSync("ps", ["-axww", "-o", "args"], { encoding: "utf8" })
 		.split("\n")
 		.filter((line) => line.includes(home));
+}
+
+/** What still runs after a moment: a keeper whose folder is gone has ended its Hunk, and itself ends right after. */
+async function left(): Promise<readonly string[]> {
+	const until = Date.now() + 2_000;
+	while (running().length > 0 && Date.now() < until) await delay(20);
+	return running();
 }
 
 /** Waits until `done` says so; the test's timeout bounds it. */
@@ -539,6 +546,6 @@ describe("a review nobody comes back to", () => {
 		const hunks = started({ command: await program("hunk", deaf), port });
 		await hunks.open(CHANGES(), [PI]);
 		await endReviews(reviews());
-		assert.deepEqual(running(), []);
+		assert.deepEqual(await left(), []);
 	});
 });
