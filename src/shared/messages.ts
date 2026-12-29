@@ -2,8 +2,8 @@
 
 import { hunkPlugin } from "../plugin.ts";
 
-/** The first Hunk that shows here: named, because `hunk update` alone installs only stable releases. */
-const NEEDED_HUNK = "0.27.0-beta.0";
+/** The first stable Hunk that shows here. */
+const NEEDED_HUNK = "0.27.0";
 
 export const messages = hunkPlugin.messages({
 	en: {
@@ -38,9 +38,9 @@ export const messages = hunkPlugin.messages({
 		notInstalled: (_command: string) =>
 			'Hunk isn\'t installed on this device. Install it from hunk.dev, then try again. If it is installed, give its path as "command" in modem.hunk.json.',
 		notFound: (command: string) => `There is no program at ${command}. Check "command" in modem.hunk.json.`,
-		outdated: `This Hunk is too old to show here. Run hunk update ${NEEDED_HUNK}, then try again.`,
+		outdated: `This Hunk is too old to show here: it needs ${NEEDED_HUNK} or newer. Run hunk update, then try again.`,
 		refuses: (port: number) =>
-			`Hunk doesn't let Pi show its page. Run hunk update ${NEEDED_HUNK}, then try again. If yours is that new, run HUNK_MCP_PORT=${port} hunk daemon restart first.`,
+			`Hunk doesn't let Pi show its page: it needs ${NEEDED_HUNK} or newer. Run hunk update, then try again. If yours is that new, run HUNK_MCP_PORT=${port} hunk daemon restart first.`,
 		failed: (why: string) => `Hunk couldn't start the review: ${why}`,
 	},
 });

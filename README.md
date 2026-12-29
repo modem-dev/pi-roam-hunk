@@ -8,10 +8,10 @@ It is Hunk's own review page, live: the diff follows file changes, you write not
 
 ## Install
 
-**You need the Hunk beta, 0.27.0-beta.0 or newer.** The stable release, 0.26.0, can't be shown inside Pi:
+You need Hunk 0.27.0 or newer:
 
 ```sh
-npm install -g hunkdiff@0.27.0-beta.0     # or, over an npm or install-script Hunk: hunk update 0.27.0-beta.0
+npm install -g hunkdiff     # or, if you have Hunk already: hunk update
 ```
 
 You also need Pi Roam 1.10 or newer. Then:

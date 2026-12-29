@@ -8,6 +8,7 @@
 
 ### Changed
 
+- Hunk 0.27.0, the stable release, is enough: the beta is no longer needed.
 - The README has screenshots and says how to install from npm.
 
 ## [0.1.0]
