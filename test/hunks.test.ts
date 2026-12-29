@@ -105,8 +105,8 @@ describe("a review", () => {
 		assert.match(top, /#capability=key$/);
 		assert.match(line, /#capability=key&at=file%2Fk%2Fline%2Fnew%2F42$/);
 		assert.deepEqual((await readFile(join(home, "starts"), "utf8")).trim().split("\n"), [
-			"show HEAD~1 --web --no-open",
-			"diff main...HEAD --web --no-open",
+			"show HEAD~1 --agent-notes --web --no-open",
+			"diff main...HEAD --agent-notes --web --no-open",
 			"open ./-a.ts --line 1 --web --no-open",
 		]);
 	});

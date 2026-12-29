@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.1]
+
+### Fixed
+
+- The agent's answers to your notes show in their threads. Hunk hides agents' notes unless told, and the plugin didn't.
+
 ## [0.2.0]
 
 ### Added

@@ -45,7 +45,7 @@ describe("Hunk's list of notes", () => {
 });
 
 describe("what the agent reads", () => {
-	const address = { program: "/Users/ann/my bin/hunk", port: 47658, id: "abc-1" };
+	const address = { program: "/Users/ann/my bin/hunk", port: 47658, id: "abc-1", focus: false };
 
 	it("names each note's place and how to answer it", () => {
 		const text = notesText(
@@ -69,6 +69,11 @@ describe("what the agent reads", () => {
 				"</hunk-notes>",
 			].join("\n"),
 		);
+	});
+
+	it("answers with the focus where Hunk would hide the answer", () => {
+		const data = { folder: "/work/shop", showing: "a.ts", notes: [{ id: "user:1", path: "a.ts", body: "Why?" }] };
+		assert.match(notesText(data, { ...address, focus: true }), / --author Pi --focus --summary /);
 	});
 
 	it("lets no note, file name or folder close its element or open another", () => {

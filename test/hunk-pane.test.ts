@@ -190,6 +190,24 @@ it("offers to send the notes a person wrote, and sends each once", { skip: SKIP 
 	assert.deepEqual(page.server.errors, []);
 });
 
+for (const [showing, view, options] of [
+	["the changes", "modem.hunk.review", []],
+	["a file", `modem.hunk.review/${encodeURIComponent("file:1:a.ts")}`, ["--focus"]],
+] as const)
+	it(`shows the agent's answer in the note's thread, in ${showing}`, { skip: SKIP }, async () => {
+		const repository = await madeRepository();
+		page = await openedPane(repository, view);
+		const { browser } = page;
+		await shows(browser, "answer = 42");
+		await writeNote(browser, "Why 42?");
+		const review = /\/review\/([\w-]+)\//.exec(await source(browser))![1]!;
+		const { comments } = JSON.parse(hunk(repository, "comment", "list", review, "--type", "user", "--json"));
+		const answer = ["--reply-to", comments[0].noteId, "--author", "Pi", ...options, "--summary", "Because."];
+		hunk(repository, "comment", "add", review, ...answer);
+		await shows(browser, "Because.");
+		await browser.screenshot(join(SHOTS, `hunk-answer${options.length}.png`));
+	});
+
 it("says why a folder in no repository has no review", { skip: SKIP }, async () => {
 	const folder = await mkdtemp(join(scratch, "plain-"));
 	page = await openedPane(folder);

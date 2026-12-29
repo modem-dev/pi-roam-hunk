@@ -10,8 +10,16 @@ const LIST_MS = 10_000;
 /** The most it may answer: far above what people write. */
 const LIST_BYTES = 8 * 1024 * 1024;
 
-/** A review as Hunk's commands reach it: the program, its daemon's port and the review's id there. */
-export type ReviewAddress = { readonly program: string; readonly port: number; readonly id: string };
+/**
+ * A review as Hunk's commands reach it: the program, its daemon's port and the review's id there. `focus`: whether an
+ * agent's note must ask for the focus to show, as Hunk hides agents' notes in that review.
+ */
+export type ReviewAddress = {
+	readonly program: string;
+	readonly port: number;
+	readonly id: string;
+	readonly focus: boolean;
+};
 
 /** The notes people wrote in the review at `address`, oldest first, each reply with the text it answers. */
 export async function readNotes(address: ReviewAddress): Promise<readonly HunkNote[]> {

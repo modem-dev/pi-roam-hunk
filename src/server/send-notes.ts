@@ -70,7 +70,10 @@ export async function sendNotes({ host, session, data, address, requestId }: Sen
 }
 
 /** What the model reads: the notes with their places, and the command that answers one in its thread. */
-export function notesText({ folder, showing, notes }: HunkNotesData, { program, port, id }: ReviewAddress): string {
+export function notesText(
+	{ folder, showing, notes }: HunkNotesData,
+	{ program, port, id, focus }: ReviewAddress,
+): string {
 	const each = notes.map(({ id: note, path, side, line, endLine, body, answers }) => {
 		const lines = line === undefined ? undefined : endLine! > line ? `${line}-${endLine}` : `${line}`;
 		const attributes = [
@@ -81,7 +84,7 @@ export function notesText({ folder, showing, notes }: HunkNotesData, { program, 
 		const answered = answers === undefined ? "" : `\n<in-reply-to>${escaped(answers)}</in-reply-to>`;
 		return `<note ${attributes}>${answered}\n<text>${escaped(body)}</text>\n</note>`;
 	});
-	const command = `HUNK_MCP_PORT=${port} ${quoted(program)} session comment add ${id} --reply-to <note id> --author Pi --summary "<answer>"`;
+	const command = `HUNK_MCP_PORT=${port} ${quoted(program)} session comment add ${id} --reply-to <note id> --author Pi${focus ? " --focus" : ""} --summary "<answer>"`;
 	return [
 		`<hunk-notes folder="${escaped(folder)}" showing="${escaped(showing || "uncommitted changes")}">`,
 		...each,

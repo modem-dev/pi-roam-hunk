@@ -57,7 +57,10 @@ const HunkProcesses = hunkPlugin.local("processes", {
 		/** The notes not sent yet, and how the agent reaches their review; `null` when it doesn't run. */
 		unsent: method(
 			obj({ folder: str(), target: opt(str()) }),
-			union([obj({ notes: arr(HunkNote), address: obj({ program: str(), port: int(), id: str() }) }), nul()]),
+			union([
+				obj({ notes: arr(HunkNote), address: obj({ program: str(), port: int(), id: str(), focus: bool() }) }),
+				nul(),
+			]),
 		),
 		markSent: method(obj({ folder: str(), target: opt(str()), notes: arr(HunkNote) })),
 	},

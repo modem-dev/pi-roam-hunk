@@ -97,7 +97,8 @@ export class Hunks {
 		if (running === undefined) return undefined;
 		const id = /\/review\/([\w-]+)\//.exec(await running.url)?.[1];
 		if (id === undefined) return undefined;
-		const address = { program: running.program, port: running.port, id };
+		const focus = review.target.kind === "file";
+		const address = { program: running.program, port: running.port, id, focus };
 		const notes = await readNotes(address);
 		return { notes: notes.filter((note) => running.sent.get(note.id) !== note.body), address };
 	}
@@ -140,7 +141,7 @@ export class Hunks {
 		const { command, port } = this.#settings;
 		const program = findHunk(command, this.#home);
 		if (program === undefined) throw new HunkStartError("missing", `${command} was not found`);
-		const child = spawn(program, [...targetCommand(target), ...lineOf(target), "--web", "--no-open"], {
+		const child = spawn(program, [...targetCommand(target), ...startOptions(target), "--web", "--no-open"], {
 			cwd: folder,
 			env: { ...process.env, HUNK_MCP_PORT: String(port), HUNK_REVIEW_FRAME_ORIGINS: framers.join(",") },
 			stdio: ["ignore", "pipe", "pipe"],
@@ -169,9 +170,13 @@ function keyOf({ folder, target }: Review): string {
 	return JSON.stringify([folder, ...targetCommand(target)]);
 }
 
-/** A file is always started at a line, so its address names the file as Hunk does and any line can be put in it. */
-function lineOf(target: ReviewTarget): readonly string[] {
-	return target.kind === "file" ? ["--line", "1"] : [];
+/**
+ * A file is always started at a line, so its address names the file as Hunk does and any line can be put in it. Agents'
+ * notes show from the start, their answers to people's notes too: Hunk hides both unless told. `hunk open` has no such
+ * option, so there an agent's answer brings them up itself (`ReviewAddress`' `focus`).
+ */
+function startOptions(target: ReviewTarget): readonly string[] {
+	return target.kind === "file" ? ["--line", "1"] : ["--agent-notes"];
 }
 
 /** `url`, a file's address at line 1, at `line`; without one, at the file's start. */
