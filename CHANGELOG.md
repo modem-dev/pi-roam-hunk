@@ -6,7 +6,8 @@
 
 - Notes survive an update or reload of the plugin and a restart of Pi: reviews run on and the plugin finds them again, and
   it still knows which notes you sent. This update itself still ends the reviews that 0.2 started.
-- A review nobody opens again ends by itself after 24 hours in which the device was awake.
+- A review nobody opens again ends by itself after 24 hours in which the device was awake. While Pi runs, one with notes
+  you haven't sent stays.
 - After an update of Hunk, reviews from before it still show with their notes, and the pane says why they can't be sent
   and how to go on.
 

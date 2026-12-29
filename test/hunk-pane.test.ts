@@ -1,7 +1,7 @@
 // The Hunk pane in a real Pi and a real browser, on a real Hunk: the working tree's diff shows in the frame, an edit
 // shows by itself, an agent's note shows, Restart gives a new review, a folder in no repository says so, and people's
-// notes are there after the plugin's reload, the server's restart and Hunk's update. Needs HUNK_BIN (a build with HUNK_REVIEW_FRAME_ORIGINS), PI_ROAM_BROWSER_TESTS=1
-// and CHROMIUM_BIN.
+// notes are there after the plugin's reload, the server's restart and Hunk's update. Needs HUNK_BIN (a build with
+// HUNK_REVIEW_FRAME_ORIGINS), PI_ROAM_BROWSER_TESTS=1 and CHROMIUM_BIN.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";

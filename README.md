@@ -65,8 +65,9 @@ macOS and Linux):
   `127.0.0.1`.
 - Notes live in the running review and end with it. A review runs on when the plugin is updated or Pi restarts. It ends
   when you restart it, change the settings below, or restart the device.
-- A review nobody opens again ends by itself after 24 hours in which the device was awake: after Pi stopped, or after you
-  turned the plugin off or uninstalled it. Until then it takes memory, and keeps its port.
+- A review nobody opens again after Pi restarted or stopped, or after you turned the plugin off or uninstalled it, ends by
+  itself after 24 hours in which the device was awake. While Pi runs, one with notes you haven't sent stays. Until a
+  review ends it takes memory, and keeps its port.
 - After `hunk update`, a new version may not work with the reviews that already run. Those still show, with their notes,
   but can't send them: press **Copy notes** in the review and paste them in the chat. Opening anything else says so, and
   **Restart review** there ends the old ones.

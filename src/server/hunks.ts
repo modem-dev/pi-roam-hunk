@@ -2,7 +2,7 @@
 // once its daemon serves it, then runs until a signal; its notes live in that process alone, and nothing puts a person's
 // note back. So a review outlives the plugin's reload and the server's stop (`keeper.ts`), and the plugin finds it again
 // by what it wrote down beside it. A review ends with a restart of it, a change of the settings, more of them than run at
-// once, or a day in which nobody opened it.
+// once, or a day in which nobody opened it and no unsent note waited in it before a running Pi.
 
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
@@ -152,8 +152,12 @@ export class Hunks {
 		const kept = this.#running.get(keyOf(review));
 		if (kept === undefined || !(await runs(kept.home))) return undefined;
 		const address = { ...this.#hunk(), id: kept.id, focus: review.target.kind === "file" };
-		const notes = await readNotes(address);
-		return { notes: notes.filter((note) => kept.record.sent[note.id] !== note.body), address };
+		return { notes: await this.#unsentAt(kept, address), address };
+	}
+
+	/** The notes in `kept`, which `address` reaches, that weren't sent as they are now. */
+	async #unsentAt(kept: Kept, address: ReviewAddress): Promise<HunkNote[]> {
+		return (await readNotes(address)).filter((note) => kept.record.sent[note.id] !== note.body);
 	}
 
 	/** Remembers `notes` of `review` as sent. */
@@ -241,17 +245,28 @@ export class Hunks {
 		}
 	}
 
-	/** Tells the keepers that the reviews opened since the plugin's start are used, while their folders exist. */
+	/**
+	 * Tells the keepers which reviews are used, while their folders exist: those opened since the plugin's start, and
+	 * those it found with notes that weren't sent. A person who comes back to a session days after a restart of Pi finds
+	 * these, though nobody showed the review meanwhile.
+	 */
 	async #stillUsed(): Promise<void> {
-		for (const { home, record, opened } of [...this.#running.values()])
-			if (
-				opened &&
-				(await stat(record.folder).then(
-					() => true,
-					() => false,
-				))
-			)
-				await used(home);
+		for (const kept of [...this.#running.values()]) {
+			const exists = await stat(kept.record.folder).then(
+				() => true,
+				() => false,
+			);
+			if (exists && (kept.opened || (await this.#holdsUnsent(kept)))) await used(kept.home);
+		}
+	}
+
+	/** Whether notes that weren't sent are in `kept`; also when nobody can say, since its end would lose them. */
+	async #holdsUnsent(kept: Kept): Promise<boolean> {
+		try {
+			return (await this.#unsentAt(kept, { ...this.#hunk(), id: kept.id, focus: false })).length > 0;
+		} catch {
+			return true;
+		}
 	}
 
 	/** Whether `record` is of the Hunk the settings name now. */

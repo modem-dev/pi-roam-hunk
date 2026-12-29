@@ -302,6 +302,20 @@ describe("notes of a review", () => {
 		assert.deepEqual((await third.unsent(review()))?.notes, []);
 	});
 
+	it("keep a review that nobody opens after the plugin's next start, until they are sent", async () => {
+		const settings = { command: await program("hunk", noting()), port };
+		const short = { tickSeconds: 0.4, ticks: 3 };
+		const hunks = started(settings, short);
+		await hunks.open(review(), [PI]);
+		await write("One");
+		const next = await again(hunks, settings, short);
+		await delay(3_000);
+		const waiting = await next.unsent(review());
+		assert.equal(waiting?.notes.length, 1, "after more than its lifetime");
+		await next.markSent(review(), waiting!.notes);
+		await until(async () => (await readdir(reviews())).length === 0);
+	});
+
 	it("can't be read by an updated Hunk, which is said, and show on", async () => {
 		const settings = { command: await program("hunk", noting()), port };
 		const hunks = started(settings);
@@ -494,8 +508,14 @@ describe("a review nobody comes back to", () => {
 		assert.deepEqual(await readdir(reviews()), []);
 	});
 
-	it("ends when the next start finds it but nobody opens it, or its folder is gone", async () => {
-		const settings = { command: await program("hunk", serving()), port };
+	it("ends when the next start finds it without notes and nobody opens it, or its folder is gone", async () => {
+		const settings = {
+			command: await program(
+				"hunk",
+				serving().replace("[ -e", `[ "$1" = session ] && echo '{"comments":[]}' && exit\n[ -e`),
+			),
+			port,
+		};
 		const hunks = started(settings, SHORT);
 		const folder = await mkdtemp(join(home, "deleted-"));
 		await hunks.open({ folder, target: { kind: "changes" } }, [PI]);
